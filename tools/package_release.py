@@ -147,7 +147,7 @@ def verify_mutator_icons() -> tuple[int, int]:
 
 
 SOURCE_TOP_FILES = [
-    "LICENSE", "README.md", "THIRD_PARTY_NOTICES.txt", "package.json",
+    "LICENSE", "README.md", "README.zh-CN.md", "THIRD_PARTY_NOTICES.txt", "package.json",
     "src-tauri/Cargo.toml", "src-tauri/Cargo.lock", "src-tauri/tauri.conf.json", "src-tauri/build.rs",
     "tools/package_release.py", "tools/export_public_source.py",
 ]
@@ -327,7 +327,7 @@ def main():
 
     mapped_cnt, file_cnt = verify_mutator_icons()
     out_dir: Path = args.out_dir
-    zip_path: Path = args.zip_path or out_dir.with_suffix(".zip")
+    zip_path: Path = args.zip_path or out_dir.with_name(out_dir.name + ".zip")  # with_suffix would eat ".3"
     out_dir.mkdir(parents=True, exist_ok=True)
 
     exe_src = args.build_dir / "release" / "CXLCoopAnalyzer.exe"
@@ -339,6 +339,7 @@ def main():
     stamp_exe_version(exe_dst, "CXL Coop Analyzer", "CXLCoopAnalyzer", args.version)
 
     shutil.copy2(REPO / "README.md", out_dir / "README.md")
+    shutil.copy2(REPO / "README.zh-CN.md", out_dir / "README.zh-CN.md")
     shutil.copy2(REPO / "LICENSE", out_dir / "LICENSE")
     shutil.copy2(REPO / "THIRD_PARTY_NOTICES.txt", out_dir / "THIRD_PARTY_NOTICES.txt")
 
