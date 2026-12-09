@@ -1,0 +1,71 @@
+THIRD-PARTY NOTICES AND LICENSES
+================================
+
+CXL Coop Analyzer (version 2026.12.09.3) is free software licensed under the
+GNU General Public License v3.0 (GPL-3.0). See the accompanying LICENSE file
+for full license terms. The complete corresponding source code of this release
+is available at https://github.com/cxl99999/CXLCoopAnalyzer (tag v2026.12.09.3).
+
+1. Upstream Project & Core Algorithms
+-------------------------------------
+- StarCraft II Coop Overlay (SCO) v2.48
+  Author: FluffyMaguro and contributors
+  Upstream URL: https://github.com/FluffyMaguro/SC2_Coop_Overlay
+  License: GNU General Public License v3.0 (GPL-3.0)
+
+- Brutal+ Replay Seed Reconstruction Algorithm (seed_factors.py)
+  Provided by: bbx
+  Preserved byte-for-byte in sidecar/sco_brutal_plus/seed_factors.py.
+
+2. Bundled Python Runtime & Libraries
+-------------------------------------
+- CPython 3.11 Embeddable Package
+  Copyright (c) Python Software Foundation
+  License: Python Software Foundation License Version 2 (PSF-2.0)
+  (See sidecar_runtime/LICENSE.txt)
+
+- s2protocol (Blizzard StarCraft II replay protocol decoder)
+  Copyright (c) Blizzard Entertainment
+  License: MIT License
+  (See sidecar_runtime/Lib/site-packages/s2protocol-*.dist-info/)
+
+- mpyq (MPQ archive reader)
+  Copyright (c) Aku Kotkavuo
+  License: BSD-3-Clause License
+  (See sidecar_runtime/Lib/site-packages/mpyq-*.dist-info/)
+
+- psutil
+  Copyright (c) Giampaolo Rodola
+  License: BSD-3-Clause License
+  (See sidecar_runtime/Lib/site-packages/psutil-*.dist-info/)
+
+3. Desktop Shell, WebView & Frontend Libraries
+----------------------------------------------
+- Tauri 2 (tauri, tauri-plugin-global-shortcut, tauri-plugin-single-instance)
+  Copyright (c) Tauri Programme within The Commons Conservancy
+  License: MIT OR Apache-2.0
+
+- Microsoft Edge WebView2 SDK / webview2-com
+  Microsoft Edge WebView2 Runtime is provided by Microsoft on Windows.
+  webview2-com bindings: MIT License
+
+- windows-rs (Windows API bindings for Rust)
+  Copyright (c) Microsoft Corporation
+  License: MIT OR Apache-2.0
+
+- serde, serde_json, base64 (Rust ecosystem crates)
+  License: MIT OR Apache-2.0
+
+- Chart.js
+  Copyright (c) Chart.js Contributors
+  License: MIT License
+
+4. Artwork & Trademarks
+-----------------------
+- The CXL Coop Analyzer application icon is original CXL vector artwork,
+  distributed with this GPL-3.0 modification.
+- Game portraits, map thumbnails, and mutator icons come from SCO assets and
+  belong to their respective owners, including Blizzard Entertainment.
+- StarCraft II is a trademark of Blizzard Entertainment, Inc. This tool is an
+  independent community utility and is not affiliated with or endorsed by
+  Blizzard Entertainment.

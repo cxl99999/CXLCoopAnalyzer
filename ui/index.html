@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <title>CXL Coop Analyzer</title>
+  <link rel="stylesheet" href="app.css" />
+</head>
+<body>
+  <div id="shell">
+    <!-- Left Navigation Sidebar -->
+    <aside id="sidebar">
+      <nav class="nav-group" aria-label="Main navigation">
+        <button class="nav-btn active" data-page="games">
+          <span class="nav-dot"></span>
+          <span class="nav-label" data-tr="Games">对局</span>
+          <span class="nav-count num" id="badge-games">—</span>
+        </button>
+        <button class="nav-btn" data-page="statistics">
+          <span class="nav-dot"></span>
+          <span class="nav-label" data-tr="Statistics">统计</span>
+          <span class="nav-count num" id="badge-maps">—</span>
+        </button>
+        <button class="nav-btn" data-page="weeklies">
+          <span class="nav-dot"></span>
+          <span class="nav-label" data-tr="Weeklies">每周突变</span>
+          <span class="nav-count num" id="badge-weeklies">—</span>
+        </button>
+        <button class="nav-btn" data-page="players">
+          <span class="nav-dot"></span>
+          <span class="nav-label" data-tr="Players">玩家</span>
+          <span class="nav-count num" id="badge-players">—</span>
+        </button>
+        <button class="nav-btn" data-page="links">
+          <span class="nav-dot"></span>
+          <span class="nav-label" data-tr="Links">链接</span>
+          <span class="nav-count num" id="badge-links">5</span>
+        </button>
+      </nav>
+
+      <div class="nav-section-label" data-tr="App">应用</div>
+      <nav class="nav-group">
+        <button class="nav-btn" data-page="settings">
+          <span class="nav-dot"></span>
+          <span class="nav-label" data-tr="Settings">设置</span>
+        </button>
+      </nav>
+
+      <div class="side-controls">
+        <div class="seg-pair" role="group" aria-label="Language">
+          <button id="lang-en" type="button">EN</button>
+          <button id="lang-zh" type="button" class="active">中文</button>
+        </div>
+        <div class="font-stepper" role="group" aria-label="Font scale">
+          <button id="font-dec" type="button" title="Ctrl+-">A−</button>
+          <button id="font-reset" type="button" class="num" title="Ctrl+0">100%</button>
+          <button id="font-inc" type="button" title="Ctrl++">A+</button>
+        </div>
+      </div>
+
+      <footer id="sidebar-footer">
+        <div id="footer-version" class="num">版本 2026.12.09.3</div>
+        <a id="footer-homepage" data-url="https://cxlcoop.com">cxlcoop.com</a>
+        <a id="footer-upstream" data-url="https://github.com/FluffyMaguro/SC2_Coop_Overlay" data-tr="Forked from Maguro's SCO">基于 Maguro 的 SCO</a>
+      </footer>
+    </aside>
+
+    <!-- Main Page Area -->
+    <main id="main-area">
+      <!-- GAMES PAGE -->
+      <section id="page-games" class="page active">
+        <div class="toolbar">
+          <h1 class="page-heading" data-tr="Games">对局</h1>
+          <input id="search-box" class="search-input" type="search" placeholder="地图、因子、周突变、玩家或指挥官" />
+          <div class="result-seg" role="group">
+            <button data-res="all" class="active" data-tr="All">全部</button>
+            <button data-res="Victory" data-tr="Victories">胜局</button>
+            <button data-res="Defeat" data-tr="Defeats">败局</button>
+          </div>
+          <select id="difficulty-select" class="select-box" aria-label="Difficulty"></select>
+          <label class="check-label">
+            <input id="show-archived" type="checkbox" />
+            <span data-tr="Show games without replay file">显示没有录像文件的对局</span>
+          </label>
+          <span id="shown-count" class="shown-count num">—</span>
+        </div>
+
+        <div id="games-split">
+          <div id="games-table-wrap">
+            <div class="table-head">
+              <div data-tr="Date">日期</div>
+              <div data-tr="Map · result">地图 · 结果</div>
+              <div data-tr="You + ally">你 + 盟友</div>
+              <div data-tr="Kill share">击杀占比</div>
+              <div class="col-len" data-tr="Length">时长</div>
+            </div>
+            <div id="games-list" tabindex="0">
+              <div class="empty-state" data-tr="Loading replays…">正在加载录像库…</div>
+            </div>
+            <div id="backfill-bar" class="backfill-bar" aria-live="polite" style="display:none">
+              <span class="backfill-dot"></span>
+              <span id="backfill-bar-text" class="num"></span>
+            </div>
+          </div>
+
+          <aside id="detail-panel">
+            <div id="detail-scroll">
+              <div class="empty-state" data-tr="Loading replays…">正在加载录像库…</div>
+            </div>
+            <div id="detail-actions">
+              <button id="btn-toggle-overlay" class="btn primary" data-tr="Show overlay">显示叠加层</button>
+              <button id="btn-overlay-shot" class="btn" data-tr="Overlay screenshot">叠加层截图</button>
+              <button id="btn-overlay-mode" class="btn" data-tr="Click-through">穿透模式</button>
+              <button id="btn-find-file" class="btn" data-tr="Find file">定位文件</button>
+              <button id="btn-game-chat" class="btn detail-action-full" data-tr="Chat log">聊天记录</button>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- SETTINGS PAGE (P2-M5 Full v35 Parity) -->
+      <section id="page-settings" class="page">
+        <div class="toolbar">
+          <h1 class="page-heading" data-tr="Settings">设置</h1>
+          <span class="stats-meta" data-tr="Settings apply immediately.">设置即时生效。</span>
+          <button id="set-btn-reset-all" class="btn" style="margin-left:auto" data-tr="Reset">重置</button>
+        </div>
+        <div class="scroll-body">
+          <!-- General -->
+          <div class="settings-section">
+            <h3 data-tr="General">常规</h3>
+            <div class="settings-fields">
+              <div class="field-row">
+                <label class="check-label"><input id="set-start-windows" type="checkbox" /><span data-tr="Start with Windows">随 Windows 启动</span></label>
+                <label class="check-label"><input id="set-start-minimized" type="checkbox" /><span data-tr="Start minimized">启动时最小化</span></label>
+                <label class="check-label"><input id="set-min-tray" type="checkbox" checked /><span data-tr="Minimize to tray">最小化到托盘</span></label>
+              </div>
+              <div class="field-row">
+                <label class="check-label"><input id="set-enable-logging" type="checkbox" checked /><span data-tr="Enable logging">启用日志</span></label>
+                <label class="check-label"><input id="set-dark-theme" type="checkbox" checked /><span data-tr="Dark theme">深色主题</span></label>
+                <label class="check-label"><input id="set-auto-backfill" type="checkbox" checked /><span data-tr="Auto-fill kill data">自动补全击杀数据</span></label>
+              </div>
+            </div>
+          </div>
+
+          <!-- Language -->
+          <div class="settings-section">
+            <h3 data-tr="Language">语言</h3>
+            <div class="settings-fields">
+              <div class="field-row">
+                <select id="set-language" class="select-box">
+                  <option value="en" data-tr="English">英语</option>
+                  <option value="zh">中文</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- Overlay -->
+          <div class="settings-section">
+            <h3 data-tr="Overlay">叠加层</h3>
+            <div class="settings-fields">
+              <div class="field-row">
+                <label class="inline-num-field">
+                  <span data-tr="Duration">自动隐藏时长</span>
+                  <input id="set-duration" class="num-input num" type="number" min="0" max="600" value="60" />
+                  <span class="muted" data-tr="unit_s">秒</span>
+                </label>
+                <label class="inline-num-field">
+                  <span data-tr="Monitor">显示器</span>
+                  <select id="set-monitor" class="select-box"></select>
+                </label>
+              </div>
+              <div class="field-row">
+                <span data-tr="Overlay opacity">叠加层面板不透明度</span>
+                <input id="set-opacity" class="range-slider" type="range" min="30" max="100" value="85" />
+                <strong id="set-opacity-val" class="num">85%</strong>
+              </div>
+              <div class="field-row">
+                <span data-tr="Overlay size">叠加层大小</span>
+                <label class="check-label"><input id="set-overlay-scale-auto" type="checkbox" checked /><span data-tr="Auto">自动</span></label>
+                <input id="set-overlay-scale" class="range-slider" type="range" min="70" max="200" step="5" value="100" />
+                <strong id="set-overlay-scale-val" class="num">自动 (100%)</strong>
+              </div>
+              <div class="field-row">
+                <span data-tr="Overlay width">叠加层宽度</span>
+                <input id="set-width" class="range-slider" type="range" min="45" max="100" value="72" />
+                <strong id="set-width-val" class="num">72%</strong>
+                <label class="inline-num-field">
+                  <span data-tr="Right offset">右侧偏移</span>
+                  <input id="set-right-offset" class="num-input num" type="number" min="-2000" max="2000" value="0" />
+                  <span class="muted" data-tr="unit_px">像素</span>
+                </label>
+                <label class="inline-num-field">
+                  <span data-tr="Top offset">顶部偏移</span>
+                  <input id="set-top-offset" class="num-input num" type="number" min="-2000" max="2000" value="0" />
+                  <span class="muted" data-tr="unit_px">像素</span>
+                </label>
+              </div>
+              <div class="field-row">
+                <span data-tr="Overlay transitions">浮窗过渡动画</span>
+                <select id="set-transitions" class="select-box"></select>
+              </div>
+              <div class="field-row">
+                <label class="check-label"><input id="set-click-through" type="checkbox" checked /><span data-tr="Overlay interaction">开启鼠标穿透（不拦截游戏内点击）</span></label>
+              </div>
+              <div class="field-hint" data-tr="Click-through hint">开启穿透时，鼠标操作直接透传给下层游戏窗口；需要滚动查看单位表时可切换为可交互。</div>
+              <div class="field-row">
+                <label class="check-label"><input id="set-show-session" type="checkbox" checked /><span data-tr="Show session stats">显示本次会话统计</span></label>
+                <label class="check-label"><input id="set-show-winrates" type="checkbox" checked /><span data-tr="Show player winrates and notes">显示玩家胜率和备注</span></label>
+              </div>
+              <div class="field-row">
+                <label class="check-label"><input id="set-show-mutator-details" type="checkbox" /><span data-tr="Show mutator descriptions">显示突变因子详细说明</span></label>
+                <label class="check-label"><input id="set-force-hide" type="checkbox" /><span data-tr="Don't show overlay on-screen">隐藏屏幕叠加层</span></label>
+              </div>
+            </div>
+          </div>
+
+          <!-- Charts -->
+          <div class="settings-section">
+            <h3 data-tr="Charts">图表</h3>
+            <div class="settings-fields">
+              <div class="field-row">
+                <label class="check-label"><input id="set-show-charts" type="checkbox" checked /><span data-tr="Show charts">显示折线图</span></label>
+              </div>
+              <div id="set-charts-grid" class="charts-check-grid"></div>
+            </div>
+          </div>
+
+          <!-- Hotkeys -->
+          <div class="settings-section">
+            <h3 data-tr="Hotkeys">热键</h3>
+            <div class="settings-fields">
+              <div id="set-hotkeys-list" class="hk-list"></div>
+              <div class="field-hint" data-tr="Hotkey recorder hint">点击快捷键框后按下组合键即可立即生效；按退格/删除键清除，按 Esc 取消。</div>
+            </div>
+          </div>
+
+          <!-- Colors -->
+          <div class="settings-section">
+            <h3 data-tr="Colors">颜色</h3>
+            <div class="settings-fields">
+              <div class="field-row">
+                <label class="field-row"><span data-tr="Player 1 color">玩家 1（自己）</span> <input id="set-p1-color" class="color-swatch" type="color" value="#00BB00" /></label>
+                <label class="field-row"><span data-tr="Player 2 color">玩家 2（盟友）</span> <input id="set-p2-color" class="color-swatch" type="color" value="#FFFF00" /></label>
+                <label class="field-row"><span data-tr="Amon color">埃蒙</span> <input id="set-amon-color" class="color-swatch" type="color" value="#FF4B3E" /></label>
+                <label class="field-row"><span data-tr="Mastery color">精通</span> <input id="set-mastery-color" class="color-swatch" type="color" value="#FFDC87" /></label>
+                <button id="set-reset-colors" class="btn" data-tr="Reset colors">恢复默认配色</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Folders -->
+          <div class="settings-section">
+            <h3 data-tr="Folders">文件夹</h3>
+            <div class="settings-fields">
+              <div class="folder-row">
+                <button id="set-btn-account-folder" class="btn folder-pick-btn" data-tr="Account folder">账号文件夹</button>
+                <span id="set-account-path" class="elided-path num">—</span>
+                <button id="set-btn-copy-account" class="btn" data-tr="Copy">复制</button>
+              </div>
+              <div class="folder-row">
+                <button id="set-btn-screenshot-folder" class="btn folder-pick-btn" data-tr="Screenshot folder">截图文件夹</button>
+                <span id="set-screenshot-path" class="elided-path num">—</span>
+                <button id="set-btn-copy-screenshot" class="btn" data-tr="Copy">复制</button>
+              </div>
+              <div class="field-row">
+                <button id="set-btn-manual-parse" class="btn" data-tr="Parse replay">解析录像</button>
+                <button id="set-btn-screenshot" class="btn primary" data-tr="Capture overlay PNG">截取叠加层透明 PNG</button>
+                <button id="set-btn-desktop-shortcut" class="btn" data-tr="Create desktop shortcut">创建桌面快捷方式</button>
+              </div>
+              <div class="field-row"><span id="set-shot-result" class="field-hint num"></span></div>
+              <div class="field-hint" data-tr="Screenshot hint">保留透明背景截取当前叠加层画面，不会出现空白窗口。</div>
+            </div>
+          </div>
+
+          <!-- Data Dir -->
+          <div class="settings-section">
+            <h3 data-tr="Data directory">数据目录</h3>
+            <div class="settings-fields">
+              <div class="field-row"><span class="field-hint num" id="set-data-dir">—</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- STATISTICS PAGE (P2-M2) -->
+      <section id="page-statistics" class="page">
+        <div class="toolbar">
+          <h1 class="page-heading" data-tr="Statistics">统计</h1>
+          <span id="stats-games-found" class="stats-meta num">—</span>
+          <span id="stats-main-players" class="stats-meta"></span>
+          <button id="stats-btn-dump" class="btn" style="margin-left:auto" data-tr="Dump data">导出数据</button>
+        </div>
+
+        <div class="stats-filters">
+          <div class="filter-row">
+            <label class="filter-chip"><input id="sf-casual" type="checkbox" checked /><span data-tr="Casual">休闲</span></label>
+            <label class="filter-chip"><input id="sf-normal" type="checkbox" checked /><span data-tr="Normal">普通</span></label>
+            <label class="filter-chip"><input id="sf-hard" type="checkbox" checked /><span data-tr="Hard">困难</span></label>
+            <label class="filter-chip"><input id="sf-brutal" type="checkbox" checked /><span data-tr="Brutal">残酷</span></label>
+            <span class="filter-bplus-group">
+              <label class="filter-chip"><input id="sf-bplus" type="checkbox" checked /></label>
+              <select id="sf-plus-range" class="select-box compact-select" aria-label="Brutal+ range"></select>
+            </span>
+            <span class="filter-sep"></span>
+            <label class="filter-chip"><input id="sf-na" type="checkbox" checked /><span data-tr="Americas">美洲</span></label>
+            <label class="filter-chip"><input id="sf-eu" type="checkbox" checked /><span data-tr="Europe">欧洲</span></label>
+            <label class="filter-chip"><input id="sf-kr" type="checkbox" checked /><span data-tr="Asia">亚洲</span></label>
+            <label class="filter-chip"><input id="sf-cn" type="checkbox" checked /><span data-tr="China">中国</span></label>
+          </div>
+          <div class="filter-row">
+            <label class="filter-chip"><input id="sf-type-normal" type="checkbox" checked /><span data-tr="Normal games">普通对局</span></label>
+            <label class="filter-chip"><input id="sf-type-mut" type="checkbox" checked /><span data-tr="Mutations">突变</span></label>
+            <label class="filter-chip"><input id="sf-wins-only" type="checkbox" /><span data-tr="Wins only">仅胜局</span></label>
+            <label class="filter-chip"><input id="sf-dual-main" type="checkbox" /><span data-tr="Multi-box games">多开对局</span></label>
+            <label class="filter-chip"><input id="sf-sub15" type="checkbox" checked /><span data-tr="Levels 1–14">等级 1–14</span></label>
+            <label class="filter-chip"><input id="sf-over15" type="checkbox" checked /><span data-tr="Levels 15+">等级 15+</span></label>
+            <label class="filter-chip"><input id="sf-all-historic" type="checkbox" checked /><span data-tr="All folders">所有文件夹</span></label>
+            <button id="sf-more-btn" type="button" class="btn compact-btn" data-tr="Length, date, ally…">时长、日期、盟友…</button>
+          </div>
+          <div id="stats-extra-filters" class="filter-extra-row">
+            <span class="extra-lbl" data-tr="Game length (minutes)">对局时长（分钟）</span>
+            <label class="extra-pair"><span data-tr="Minimum">最短</span><input id="sf-min-len" class="num-input num" type="number" min="0" max="1000" value="0" /></label>
+            <label class="extra-pair"><span data-tr="Maximum">最长</span><input id="sf-max-len" class="num-input num" type="number" min="0" max="1000" value="0" /></label>
+            <span class="filter-sep"></span>
+            <span class="extra-lbl" data-tr="Replay date">录像日期</span>
+            <label class="extra-pair"><span data-tr="From">从</span><input id="sf-date-from" class="date-input num" type="date" /></label>
+            <label class="extra-pair"><span data-tr="To">至</span><input id="sf-date-to" class="date-input num" type="date" /></label>
+            <span class="filter-sep"></span>
+            <input id="sf-ally-name" class="search-input compact-search" type="search" placeholder="按盟友名称筛选" />
+          </div>
+        </div>
+
+        <div id="stats-subtabs" class="subtabs-bar" role="tablist">
+          <button type="button" class="subtab-btn active" data-subtab="maps" data-tr="Maps">地图</button>
+          <button type="button" class="subtab-btn" data-subtab="ally_cmd" data-tr="Allied commanders">盟友指挥官</button>
+          <button type="button" class="subtab-btn" data-subtab="my_cmd" data-tr="My commanders">我的指挥官</button>
+          <button type="button" class="subtab-btn" data-subtab="diff_region" data-tr="Difficulty and regions">难度与地区</button>
+          <button type="button" class="subtab-btn" data-subtab="units" data-tr="Unit stats">单位统计</button>
+          <button type="button" class="subtab-btn" data-subtab="amon" data-tr="Amon stats">埃蒙统计</button>
+          <button type="button" class="subtab-btn" data-subtab="full" data-tr="Full analysis">完整分析</button>
+        </div>
+
+        <div id="stats-panes" class="subtab-panes">
+          <div id="stats-pane-maps" class="subtab-pane active"><div class="empty-state" data-tr="Loading replays…">正在加载录像库…</div></div>
+          <div id="stats-pane-ally_cmd" class="subtab-pane"></div>
+          <div id="stats-pane-my_cmd" class="subtab-pane"></div>
+          <div id="stats-pane-diff_region" class="subtab-pane"></div>
+          <div id="stats-pane-units" class="subtab-pane"></div>
+          <div id="stats-pane-amon" class="subtab-pane"></div>
+          <div id="stats-pane-full" class="subtab-pane"></div>
+        </div>
+      </section>
+
+      <section id="page-weeklies" class="page">
+        <div class="toolbar">
+          <h1 class="page-heading" data-tr="Weeklies">每周突变</h1>
+          <div class="wk-progress-wrap">
+            <span id="weeklies-progress-text" class="stats-meta num">—</span>
+            <div class="wk-progress-track"><div id="weeklies-progress-fill" class="wk-progress-fill" style="width:0%"></div></div>
+          </div>
+          <div class="seg-group" role="group" aria-label="Weekly completion filter">
+            <button class="weeklies-filter-btn active" data-filter="all" data-tr="All">全部</button>
+            <button class="weeklies-filter-btn" data-filter="completed" data-tr="Completed">已完成</button>
+            <button class="weeklies-filter-btn" data-filter="incomplete" data-tr="Incomplete">未完成</button>
+          </div>
+          <input id="weeklies-search" class="search-input wk-search" type="search" placeholder="搜索周常名称、别名、地图或突变因子…" />
+          <span id="weeklies-shown-count" class="stats-meta num" style="margin-left:auto">—</span>
+        </div>
+        <div class="wk-content">
+          <div id="weeklies-body" class="wk-table-wrap">
+            <div class="empty-state" data-tr="Loading replays…">正在加载录像库…</div>
+          </div>
+          <div id="weeklies-inspector" class="wk-inspector"></div>
+        </div>
+      </section>
+
+      <section id="page-players" class="page">
+        <div class="toolbar">
+          <h1 class="page-heading" data-tr="Players">玩家</h1>
+          <span id="players-summary-meta" class="stats-meta num">—</span>
+          <input id="players-search" class="search-input wk-search" type="search" placeholder="搜索玩家或备注" />
+          <label class="filter-chip"><input id="players-notes-only" type="checkbox" /><span data-tr="With notes only">仅看有备注</span></label>
+          <span id="players-shown-count" class="stats-meta num" style="margin-left:auto">—</span>
+        </div>
+        <div id="players-body" class="wk-table-wrap">
+          <div class="empty-state" data-tr="Loading replays…">正在加载录像库…</div>
+        </div>
+      </section>
+
+      <!-- LINKS PAGE (P2-M5) -->
+      <section id="page-links" class="page">
+        <div class="toolbar">
+          <h1 class="page-heading" data-tr="Links">链接</h1>
+        </div>
+        <div class="scroll-body">
+          <div class="links-page-wrap">
+            <div id="links-grid" class="links-grid"></div>
+
+            <div class="links-card">
+              <h3 data-tr="About">关于与署名</h3>
+              <div id="links-about-body" class="about-body"></div>
+            </div>
+
+            <div class="links-card">
+              <h3 data-tr="Maintenance">维护与诊断</h3>
+              <div class="field-row">
+                <button id="links-btn-reset-kb" class="btn" data-tr="Reset keyboard">重置热键</button>
+                <button id="links-btn-reset-overlay" class="btn" data-tr="Reset overlay">重置叠加层</button>
+                <button id="links-btn-debug" class="btn primary" data-tr="Debug window">诊断日志</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Chat Log Modal (Games Detail) -->
+  <div id="chat-modal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="chat-modal-title" data-tr="Chat log">聊天记录</h3>
+        <button id="chat-modal-close" class="btn" data-tr="Close">关闭</button>
+      </div>
+      <div id="chat-modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Diagnostics Modal (Links -> Debug window) -->
+  <div id="diag-modal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-dialog modal-wide">
+      <div class="modal-header">
+        <h3 data-tr="Debug window">诊断日志</h3>
+        <div class="field-row">
+          <button id="diag-refresh" class="btn" data-tr="Refresh">刷新</button>
+          <button id="diag-copy" class="btn" data-tr="Copy">复制</button>
+          <button id="diag-close" class="btn" data-tr="Close">关闭</button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <pre id="diag-content" class="diag-pre num"></pre>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,530 @@
+[
+  {
+    "id": "Random",
+    "name_zh": "随机因子",
+    "description_zh": "随机启用一个本局尚未选择的突变因子。",
+    "description_en": "Applies a random Mutator that has not yet been chosen for this game."
+  },
+  {
+    "id": "Walking Infested",
+    "name_zh": "行尸走肉",
+    "description_zh": "敌方单位死亡时生成被感染的人类，数量取决于死亡单位的生命值。",
+    "description_en": "Enemy units spawn Infested Terran upon death in numbers according to the unit's life."
+  },
+  {
+    "id": "Outbreak",
+    "name_zh": "丧尸大战",
+    "description_zh": "地图上持续出现敌方被感染的人类。",
+    "description_en": "Enemy Infested Terrans spawn continuously around the map."
+  },
+  {
+    "id": "Darkness",
+    "name_zh": "暗无天日",
+    "description_zh": "已探索区域离开玩家视野后，小地图上会重新变黑。",
+    "description_en": "Previously explored areas remain blacked out on the minimap while outside of player vision."
+  },
+  {
+    "id": "Time Warp",
+    "name_zh": "时间扭曲",
+    "description_zh": "地图上周期性出现敌方时间扭曲区域。",
+    "description_en": "Enemy Time Warps are periodically deployed throughout the map."
+  },
+  {
+    "id": "Speed Freaks",
+    "name_zh": "速度狂魔",
+    "description_zh": "敌方单位的移动速度提高。",
+    "description_en": "Enemy units have increased movement speed."
+  },
+  {
+    "id": "Mag-nificent",
+    "name_zh": "强磁雷场",
+    "description_zh": "任务开始时，地图各处布置有磁力地雷。",
+    "description_en": "Mag Mines are deployed throughout the map at the start of the mission."
+  },
+  {
+    "id": "Mineral Shields",
+    "name_zh": "晶矿护盾",
+    "description_zh": "基地矿簇周期性被护盾包裹，摧毁护盾后才能继续采集。",
+    "description_en": "Mineral clusters at player bases are periodically encased in a shield which must be destroyed for gathering to continue."
+  },
+  {
+    "id": "Barrier",
+    "name_zh": "减伤屏障",
+    "description_zh": "敌方单位和建筑首次受伤时获得临时护盾。",
+    "description_en": "Enemy units and structures gain a temporary shield upon the first time they take damage."
+  },
+  {
+    "id": "Avenger",
+    "name_zh": "复仇战士",
+    "description_zh": "附近敌方单位死亡时，存活敌人的攻速、移速、护甲、生命值和生命恢复提高。",
+    "description_en": "Enemy units gain increased attack speed, movement speed, armor, life, and life-regeneration when nearby enemy units die."
+  },
+  {
+    "id": "Evasive Maneuvers",
+    "name_zh": "闪避机动",
+    "description_zh": "敌方单位受到伤害时会向短距离外传送。",
+    "description_en": "Enemy units teleport a short distance away upon taking damage."
+  },
+  {
+    "id": "Scorched Earth",
+    "name_zh": "焦土政策",
+    "description_zh": "敌方单位死亡时点燃脚下地面。",
+    "description_en": "Enemy units set the terrain on fire upon death."
+  },
+  {
+    "id": "Lava Burst",
+    "name_zh": "岩浆爆发",
+    "description_zh": "随机位置周期性喷发岩浆，伤害玩家的空中和地面单位。",
+    "description_en": "Lava periodically bursts from the ground at random locations and deals damage to player air and ground units."
+  },
+  {
+    "id": "Self Destruction",
+    "name_zh": "自毁程序",
+    "description_zh": "敌方单位死亡时爆炸，对附近玩家单位造成伤害。",
+    "description_en": "Enemy units explode and deal damage to nearby player units upon death."
+  },
+  {
+    "id": "Aggressive Deployment",
+    "name_zh": "进攻部署",
+    "description_zh": "额外的敌方部队周期性被投放到战场上。",
+    "description_en": "Additional enemy units are periodically deployed onto the battlefield."
+  },
+  {
+    "id": "Alien Incubation",
+    "name_zh": "异形寄生",
+    "description_zh": "敌方单位死亡时生成巢虫。",
+    "description_en": "All enemy units spawn Broodlings upon death."
+  },
+  {
+    "id": "Laser Drill",
+    "name_zh": "激光钻机",
+    "description_zh": "敌方激光钻机持续攻击进入敌人视野的玩家单位。",
+    "description_en": "An enemy Laser Drill constantly attacks player units within enemy vision."
+  },
+  {
+    "id": "Long Range",
+    "name_zh": "超远视距",
+    "description_zh": "敌方单位和建筑的武器射程与视野范围提高。",
+    "description_en": "Enemy units and structures have increased weapon and vision range."
+  },
+  {
+    "id": "Shortsighted",
+    "name_zh": "短视症",
+    "description_zh": "玩家单位和建筑的视野范围缩小。",
+    "description_en": "Player units and structures have reduced vision range."
+  },
+  {
+    "id": "Mutually Assured Destruction",
+    "name_zh": "相互摧毁",
+    "description_zh": "敌方混合体死亡时引爆核弹。",
+    "description_en": "Enemy Hybrid units detonate a Nuke upon death."
+  },
+  {
+    "id": "We Move Unseen",
+    "name_zh": "来去无踪",
+    "description_zh": "所有敌方单位永久隐形。",
+    "description_en": "All enemy units are permanently cloaked."
+  },
+  {
+    "id": "Nap Time",
+    "name_zh": "上班偷睡",
+    "description_zh": "玩家工人周期性入睡，需使用其指令面板上的唤醒技能。",
+    "description_en": "Player worker units periodically fall asleep and must be awoken via the Wake Up ability on their command card."
+  },
+  {
+    "id": "Slim Pickings",
+    "name_zh": "小捞油水",
+    "description_zh": "工人的采集效率降低，但地图各处会生成可拾取的资源。",
+    "description_en": "Player worker units gather resources at a reduced rate, but resource pickups spawn throughout the map."
+  },
+  {
+    "id": "Concussive Attacks",
+    "name_zh": "震荡攻击",
+    "description_zh": "敌方攻击会使玩家单位减速。",
+    "description_en": "Player units are slowed by all enemy attacks."
+  },
+  {
+    "id": "Stone Zealots",
+    "name_zh": "石像狂热者",
+    "description_zh": "敌方部署石像狂热者。",
+    "description_en": "The enemy has deployed Stone Zealots."
+  },
+  {
+    "id": "Just Die!",
+    "name_zh": "给我死吧！",
+    "description_zh": "敌方单位死亡后会自动复活。",
+    "description_en": "Enemy units are automatically revived upon death."
+  },
+  {
+    "id": "Temporal Field",
+    "name_zh": "时空力场",
+    "description_zh": "地图上周期性出现敌方时空力场。",
+    "description_en": "Enemy Temporal Fields are periodically deployed throughout the map."
+  },
+  {
+    "id": "Void Rifts",
+    "name_zh": "虚空裂隙",
+    "description_zh": "虚空裂隙周期性出现在随机位置，摧毁前会持续生成敌人。",
+    "description_en": "Void Rifts periodically appear in random locations and spawn enemy units until destroyed."
+  },
+  {
+    "id": "Twister",
+    "name_zh": "龙卷风",
+    "description_zh": "龙卷风在地图上移动，伤害并击退路径上的玩家单位。",
+    "description_en": "Tornadoes move across the map, damaging and knocking back player units in their path."
+  },
+  {
+    "id": "Orbital Strike",
+    "name_zh": "轨道轰炸",
+    "description_zh": "敌方周期性向地图各处发动轨道打击。",
+    "description_en": "Enemy Orbital Strikes are periodically fired throughout the map."
+  },
+  {
+    "id": "Purifier Beam",
+    "name_zh": "净化光束",
+    "description_zh": "敌方净化光束在地图上朝附近玩家单位移动。",
+    "description_en": "An enemy Purifier Beam moves across the map toward nearby player units."
+  },
+  {
+    "id": "Blizzard",
+    "name_zh": "暴风雪",
+    "description_zh": "暴风雪在地图上移动，伤害并冻结路径上的玩家单位。",
+    "description_en": "Storm clouds move across the map, damaging and freezing player units in their path."
+  },
+  {
+    "id": "Fear",
+    "name_zh": "无边恐惧",
+    "description_zh": "玩家单位受伤时可能因恐惧停止攻击并四处逃窜。",
+    "description_en": "Player units will occasionally stop attacking and run around in fear upon taking damage."
+  },
+  {
+    "id": "Photon Overload",
+    "name_zh": "光子过载",
+    "description_zh": "所有敌方建筑都会攻击附近的敌对单位。",
+    "description_en": "All enemy structures attack nearby hostile units."
+  },
+  {
+    "id": "Minesweeper",
+    "name_zh": "扫雷专家",
+    "description_zh": "战场各处埋有成组的寡妇雷和蜘蛛雷。",
+    "description_en": "Groups of Widow Mines and Spider Mines are buried throughout the battlefield."
+  },
+  {
+    "id": "Chaos Studios",
+    "name_zh": "灾难之轮",
+    "description_zh": "突变因子被随机选择，并在任务过程中周期性轮换。",
+    "description_en": "Mutators are chosen at random and periodically cycle throughout the mission."
+  },
+  {
+    "id": "Void Reanimators",
+    "name_zh": "虚空重生者",
+    "description_zh": "虚空重生者游荡于战场，复活死去的敌人。",
+    "description_en": "Void Reanimators wander the battlefield, bringing your enemies back to life."
+  },
+  {
+    "id": "Going Nuclear",
+    "name_zh": "核弹打击",
+    "description_zh": "地图各处会随机遭到核弹轰炸。",
+    "description_en": "Nukes are launched at random throughout the map."
+  },
+  {
+    "id": "Life Leech",
+    "name_zh": "生命吸取",
+    "description_zh": "敌方单位和建筑造成伤害时吸取生命值或护盾。",
+    "description_en": "Enemy units and structures steal life or shields whenever they do damage."
+  },
+  {
+    "id": "Power Overwhelming",
+    "name_zh": "灵能爆表",
+    "description_zh": "所有敌方单位拥有能量，并会使用随机技能。",
+    "description_en": "All enemy units have energy and use random abilities."
+  },
+  {
+    "id": "Micro Transactions",
+    "name_zh": "拿钱说话",
+    "description_zh": "向单位下达指令需要消耗资源，费用与单位造价有关。",
+    "description_en": "Giving commands to your units costs resources based on the unit's cost."
+  },
+  {
+    "id": "Missile Command",
+    "name_zh": "飞弹大战",
+    "description_zh": "不断有飞弹轰炸玩家建筑，需要在任务中将其击落。",
+    "description_en": "Endless missile bombardments target your structures and must be shot down throughout the mission."
+  },
+  {
+    "id": "Vertigo",
+    "name_zh": "迷失方向",
+    "description_zh": "玩家镜头会随机改变位置。",
+    "description_en": "Your camera randomly changes positions."
+  },
+  {
+    "id": "Undying Evil",
+    "name_zh": "不死邪魔",
+    "description_zh": "敌方部署一只怪物；每次被杀死后，它都会变得更强并再次归来。",
+    "description_en": "A monster is deployed against you.  Each time you kill it, it will gather more power and return even stronger."
+  },
+  {
+    "id": "Polarity",
+    "name_zh": "极性不定",
+    "description_zh": "每个敌方单位会免疫你或盟友其中一方的单位。",
+    "description_en": "Each enemy unit is immune to either your units or your ally's units."
+  },
+  {
+    "id": "Transmutation",
+    "name_zh": "力量蜕变",
+    "description_zh": "敌方单位造成伤害时，有概率变成更强大的单位。",
+    "description_en": "Enemy units have a chance to transform into more powerful units whenever they deal damage."
+  },
+  {
+    "id": "Afraid of the Dark",
+    "name_zh": "惧怕黑暗",
+    "description_zh": "镜头范围外，各种来源提供的视野都受到极大限制。",
+    "description_en": "Vision provided by all sources is extremely limited except when in view of your camera."
+  },
+  {
+    "id": "Trick or Treat",
+    "name_zh": "不给糖果就捣蛋",
+    "description_zh": "花费晶矿会生成糖果。平民来讨糖时若无糖果，会变成随机敌方单位。",
+    "description_en": "Civilians visit your Candy Bowl looking for treats, which are generated by spending minerals. If no treats are available, the civilians transform into random enemy units."
+  },
+  {
+    "id": "Turkey Shoot",
+    "name_zh": "扑杀火鸡",
+    "description_zh": "只能通过击杀地图上游荡的火鸡获得补给，击杀也可能激怒其他火鸡。",
+    "description_en": "Supply can only be generated by killing turkeys that wander throughout the map. Doing so may anger the turkeys that remain."
+  },
+  {
+    "id": "Sharing Is Caring",
+    "name_zh": "补给共享",
+    "description_zh": "你与盟友共享补给，双方部队共同占用补给。",
+    "description_en": "Supply is shared between you and your partner, and units from both armies contribute to your combined supply cap."
+  },
+  {
+    "id": "Diffusion",
+    "name_zh": "伤害散射",
+    "description_zh": "对敌人造成的伤害会分摊给附近单位，包括玩家自己的单位。",
+    "description_en": "Damage dealt to enemies is split evenly across all nearby units, including your own."
+  },
+  {
+    "id": "Black Death",
+    "name_zh": "黑死病",
+    "description_zh": "部分敌人携带持续伤害且会传播的疫病；携带者死亡时会把疫病传给玩家单位。",
+    "description_en": "Some enemy units carry a plague that deals damage over time and spreads to other nearby units. The plague spreads to your units when the enemy unit is killed."
+  },
+  {
+    "id": "Eminent Domain",
+    "name_zh": "强行征用",
+    "description_zh": "玩家建筑被敌人摧毁后，会转归敌方控制。",
+    "description_en": "Enemies gain control of your structures after destroying them."
+  },
+  {
+    "id": "Gift Exchange",
+    "name_zh": "礼尚往来",
+    "description_zh": "地图上周期性出现礼物；玩家若不领取，埃蒙就会领取。",
+    "description_en": "Gifts are periodically deployed around the map.  If you don't claim them, Amon will!"
+  },
+  {
+    "id": "Naughty List",
+    "name_zh": "杀生业报",
+    "description_zh": "玩家单位和建筑击杀敌人越多，承受的伤害越高。",
+    "description_en": "Player units and structures take increased damage for each enemy they've killed."
+  },
+  {
+    "id": "Extreme Caution",
+    "name_zh": "极度谨慎",
+    "description_zh": "玩家单位拒绝执行目标位于自身视野之外的指令。",
+    "description_en": "Your units will not obey any command placed in areas they cannot see."
+  },
+  {
+    "id": "Insubordination",
+    "name_zh": "刺头兵",
+    "description_zh": "玩家单位不会完全按照指令行动。",
+    "description_en": "Your units don't follow orders exactly."
+  },
+  {
+    "id": "Heroes from the Storm",
+    "name_zh": "风暴英雄",
+    "description_zh": "敌方进攻波次会加入实力逐渐增强的英雄。",
+    "description_en": "Attack waves will be joined by heroes of increasing power."
+  },
+  {
+    "id": "Inspiration",
+    "name_zh": "鼓舞人心",
+    "description_zh": "敌方英雄单位提高附近敌人的攻击速度和护甲。",
+    "description_en": "Enemy Heroic units increase the attack speed and armor of all enemies within a small range."
+  },
+  {
+    "id": "Hardened Will",
+    "name_zh": "坚强意志",
+    "description_zh": "敌方英雄附近有非英雄敌军时，其承受的单次伤害受到上限限制。",
+    "description_en": "Enemy Heroic units reduce all incoming damage to a maximum of 10 when any non-heroic enemy unit is near them."
+  },
+  {
+    "id": "Fireworks",
+    "name_zh": "生命烟花",
+    "description_zh": "敌人死亡时绽放烟花，对附近玩家单位造成伤害。",
+    "description_en": "Enemies launch a dazzling fireworks display upon death, dealing damage to your nearby units."
+  },
+  {
+    "id": "Lucky Envelopes",
+    "name_zh": "幸运红包",
+    "description_zh": "地图各处随机掉落含有资源的节日红包。",
+    "description_en": "Festive envelopes containing resource pickups are dropped at random throughout the map."
+  },
+  {
+    "id": "Sluggishness",
+    "name_zh": "消极战斗",
+    "description_zh": "玩家单位加速和转向变慢。",
+    "description_en": "Your units accelerate and turn slowly."
+  },
+  {
+    "id": "Double-Edged",
+    "name_zh": "双重压力",
+    "description_zh": "玩家单位也会承受自己造成的伤害，但随后会逐渐恢复生命。",
+    "description_en": "Your units also receive all the damage they deal, but they are healed over time."
+  },
+  {
+    "id": "Fatal Attraction",
+    "name_zh": "致命勾引",
+    "description_zh": "敌方单位和建筑死亡时，将附近玩家单位拉向其死亡位置。",
+    "description_en": "When enemy units and structures die, any of your nearby units are pulled to their location."
+  },
+  {
+    "id": "Propagators",
+    "name_zh": "异形同化",
+    "description_zh": "同化体缓慢靠近玩家基地，把接触到的单位和建筑变成更多同化体。",
+    "description_en": "Shapeless lifeforms creep toward your base, transforming all of the units and structures they touch into copies of themselves."
+  },
+  {
+    "id": "Moment Of Silence",
+    "name_zh": "默哀",
+    "description_zh": "敌方英雄死亡时，周围玩家单位暂时无法攻击或使用技能。",
+    "description_en": "When a Heroic enemy dies, all player units around it will reflect on their transgressions, leaving them unable to attack or use abilities."
+  },
+  {
+    "id": "Kill Bots",
+    "name_zh": "杀戮机器人",
+    "description_zh": "敌方机器人在完成预设击杀数量前保持无敌，完成后会自行停机。",
+    "description_en": "Offensive robots of a mysterious origin have been unleashed on the Koprulu sector, intent on destruction. Through cunning engineering, they are invincible until their pre-programmed kill counter has been filled. After that occurs, they will shut down. But can you survive for that long?"
+  },
+  {
+    "id": "Boom Bots",
+    "name_zh": "炸弹机器人",
+    "description_zh": "携带核弹的机器人逼近基地，一名玩家查看拆弹密码，另一名玩家输入密码。",
+    "description_en": "Uncaring automatons carry a nuclear payload toward your base. One player must discern the disarming sequence and the other player must enter it."
+  },
+  {
+    "id": "The Mist",
+    "name_zh": "迷雾",
+    "description_zh": "迷雾笼罩战场，隐藏危险；倒下的战士还会再次站起。",
+    "description_en": "Mists roll over battlefield while unseen terrors lurk inside. Desperate warriors will fall and rise again."
+  },
+  {
+    "id": "The Usual Suspects",
+    "name_zh": "惯常嫌疑人",
+    "description_zh": "敌方进攻由效忠埃蒙的英雄暗影率领。",
+    "description_en": "Enemy attacks will be led by dark reflections of Heroes in the service of Amon"
+  },
+  {
+    "id": "Supreme Commander",
+    "name_zh": "最高指挥官",
+    "description_zh": "重型单位变大且生命值提高，其他单位缩小且生命值降低；所有单位的武器射程增加。",
+    "description_en": "Massive units gain 25% life and are bigger, the rest of units have 25% less life and are smaller. All units gain +2 weapon range."
+  },
+  {
+    "id": "Shapeshifters",
+    "name_zh": "变形者",
+    "description_zh": "敌方基地和进攻部队中会生成能变成玩家任意单位的变形者。",
+    "description_en": "Shapeshifters spawn with enemy attacks and in enemy bases. These creatures can transform into any unit of yours."
+  },
+  {
+    "id": "Rip Field Generators",
+    "name_zh": "撕裂力场发生器",
+    "description_zh": "地图各处部署撕裂力场发生器，灼烧进入范围的单位。",
+    "description_en": "Rip-Field Generators are deployed throughout the map. They will burn any unit that comes into their range."
+  },
+  {
+    "id": "Repulsive Field",
+    "name_zh": "排斥力场",
+    "description_zh": "敌方攻击会把玩家单位推开。",
+    "description_en": "Enemy attacks will push your units away."
+  },
+  {
+    "id": "Old Times",
+    "name_zh": "旧日时光",
+    "description_zh": "操作规则回到旧时代：单位选择数量受限，没有工人自动采矿、智能施法或多建筑选择等功能。",
+    "description_en": "We are traveling back in time. Unit selection is limited to 12 units. There is no worker auto-mine, no smart cast, no multiple building select, etc."
+  },
+  {
+    "id": "Nuclear Mines",
+    "name_zh": "核弹地雷",
+    "description_zh": "战场各处埋有核弹地雷。",
+    "description_en": "Nuclear Mines have been placed around the battlefield."
+  },
+  {
+    "id": "Necronomicon",
+    "name_zh": "死灵之书",
+    "description_zh": "玩家单位死亡后，会在敌方基地复活。",
+    "description_en": "Killed player units will rise again at enemy bases."
+  },
+  {
+    "id": "Mothership",
+    "name_zh": "母舰",
+    "description_zh": "敌方母舰在地图上游荡并攻击玩家单位。",
+    "description_en": "Enemy Mothership roams the map and attacks player units."
+  },
+  {
+    "id": "Matryoshka",
+    "name_zh": "套娃",
+    "description_zh": "敌方单位死亡后生成缩小的自身，较大单位可多次触发。",
+    "description_en": "Enemy units will spawn mini-self upon death. This can trigger several times for larger units."
+  },
+  {
+    "id": "Level Playing Field",
+    "name_zh": "公平竞技",
+    "description_zh": "所有武器和技能都可以同时命中空中与地面目标。",
+    "description_en": "All weapons and abilities can hit both air and ground targets."
+  },
+  {
+    "id": "Infestation Station",
+    "name_zh": "感染站",
+    "description_zh": "任何建筑受到伤害都可能引发感染。",
+    "description_en": "Damaging any structure can cause infestation."
+  },
+  {
+    "id": "I Collect, I Change",
+    "name_zh": "收集与变换",
+    "description_zh": "非英雄单位击杀敌人后变为被击杀的单位，但只能进化为造价更高的单位。",
+    "description_en": "When a non-heroic unit kills a hostile unit, it becomes the unit it killed. Units can only evolve into more expensive units."
+  },
+  {
+    "id": "Great Wall",
+    "name_zh": "长城",
+    "description_zh": "敌方会在战场各处大规模建造防御建筑。",
+    "description_en": "Enemy begins massive effort to construct defensive structures around the battlefield."
+  },
+  {
+    "id": "Endurance",
+    "name_zh": "耐久",
+    "description_zh": "玩家与敌方的单位和建筑拥有更多生命值与护盾。",
+    "description_en": "Player and enemy units and structures have 3x more health and shields."
+  },
+  {
+    "id": "Dark Mirror",
+    "name_zh": "黑暗镜像",
+    "description_zh": "敌方进攻波次会包含玩家单位。",
+    "description_en": "Enemy attack waves will contain player units."
+  },
+  {
+    "id": "Bloodlust",
+    "name_zh": "嗜血",
+    "description_zh": "敌方单位生命值越低，攻击速度、移动速度、加速度和减伤效果越强。",
+    "description_en": "Enemy units gain increased attack speed, movement speed, acceleration and damage reduction as their health gets lower."
+  },
+  {
+    "id": "BlizzCon Challenge",
+    "name_zh": "暴雪嘉年华挑战",
+    "description_zh": "以一个因子开始，随后不断增加，最终同时启用十个因子。",
+    "description_en": "The BlizzCon Challenge starts with a single Mutator. As time passes, more Mutators will be added, until TEN Mutators are running wild at the same time."
+  }
+]

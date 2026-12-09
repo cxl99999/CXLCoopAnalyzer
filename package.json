@@ -1,0 +1,13 @@
+{
+  "name": "cxl-coop-analyzer",
+  "version": "2026.12.9",
+  "private": true,
+  "description": "CXL Coop Analyzer - Forked from Maguro's SCO",
+  "license": "GPL-3.0-only",
+  "scripts": {
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.5.0"
+  }
+}

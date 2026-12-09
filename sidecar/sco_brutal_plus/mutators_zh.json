@@ -1,0 +1,17 @@
+{
+  "Waiting for replay or post-game evidence.": "正在等待录像或结算记录。",
+  "No mutators have been identified for this game. The first replay may not contain mutator IDs.": "本局尚未识别出突变因子。首次游戏的录像可能没有记录突变因子编号。",
+  "Other mutators may still be unknown.": "可能还有未识别的突变因子。",
+  "{count} identified": "已识别 {count} 项",
+  "{count} mutators": "{count} 个突变因子",
+  "Select a replay file": "选择录像文件",
+  "Score summary": "结算记录",
+  "Replay IDs": "录像编号",
+  "All verified": "已核全",
+  "In-game screenshot": "实战截图",
+  "Source: the four mutator ID slots in the players’ post-game summaries.": "来源：同局双方结算的四个因子编号槽。",
+  "Source: retry mutator IDs saved in the replay.": "来源：录像写入的重试因子编号。",
+  "The map and mod version were checked. The identified mutators reach the count or point limit for this difficulty.": "已核对本局地图和模组版本。已识别因子达到该难度的因子数量或点数上限。",
+  "Source: the complete in-game mutator icon bar verified for this game.": "来源：已与本局核对的完整实战因子图标栏。",
+  "The in-game icons and replay events reach the count or point limit for this difficulty.": "实战图标与录像事件已达到本局难度的因子数量或点数上限。"
+}

@@ -1,0 +1,94 @@
+{
+  "levels": {
+    "1": {
+      "MutatorsMin": 2,
+      "MutatorsMax": 3,
+      "PointsMin": 4,
+      "PointsMax": 6
+    },
+    "2": {
+      "MutatorsMin": 2,
+      "MutatorsMax": 3,
+      "PointsMin": 7,
+      "PointsMax": 8
+    },
+    "3": {
+      "MutatorsMin": 2,
+      "MutatorsMax": 3,
+      "PointsMin": 9,
+      "PointsMax": 10
+    },
+    "4": {
+      "MutatorsMin": 2,
+      "MutatorsMax": 3,
+      "PointsMin": 11,
+      "PointsMax": 12
+    },
+    "5": {
+      "MutatorsMin": 2,
+      "MutatorsMax": 4,
+      "PointsMin": 15,
+      "PointsMax": 16
+    },
+    "6": {
+      "MutatorsMin": 2,
+      "MutatorsMax": 4,
+      "PointsMin": 19,
+      "PointsMax": 20
+    }
+  },
+  "points": {
+    "Walking Infested": 2,
+    "Outbreak": 3,
+    "Darkness": 2,
+    "Time Warp": 1,
+    "Speed Freaks": 2,
+    "Mag-nificent": 4,
+    "Mineral Shields": 2,
+    "Barrier": 2,
+    "Avenger": 5,
+    "Evasive Maneuvers": 1,
+    "Scorched Earth": 2,
+    "Lava Burst": 3,
+    "Self Destruction": 3,
+    "Aggressive Deployment": 3,
+    "Alien Incubation": 2,
+    "Laser Drill": 2,
+    "Long Range": 2,
+    "Shortsighted": 1,
+    "Mutually Assured Destruction": 5,
+    "We Move Unseen": 3,
+    "Slim Pickings": 5,
+    "Concussive Attacks": 1,
+    "Just Die!": 7,
+    "Temporal Field": 1,
+    "Void Rifts": 10,
+    "Twister": 2,
+    "Orbital Strike": 1,
+    "Purifier Beam": 2,
+    "Blizzard": 4,
+    "Fear": 3,
+    "Photon Overload": 1,
+    "Minesweeper": 6,
+    "Void Reanimators": 5,
+    "Going Nuclear": 3,
+    "Life Leech": 1,
+    "Power Overwhelming": 5,
+    "Micro Transactions": 5,
+    "Missile Command": 3,
+    "Polarity": 7,
+    "Transmutation": 7,
+    "Diffusion": 3,
+    "Black Death": 7,
+    "Eminent Domain": 1,
+    "Heroes from the Storm": 10,
+    "Inspiration": 2,
+    "Hardened Will": 2,
+    "Double-Edged": 3,
+    "Fatal Attraction": 3,
+    "Propagators": 8,
+    "Moment Of Silence": 2,
+    "Kill Bots": 6,
+    "Boom Bots": 10
+  }
+}

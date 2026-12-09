@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <title>CXL Coop Analyzer Overlay</title>
+  <meta charset="utf-8" />
+  <link rel="stylesheet" type="text/css" href="layouts/main.css" />
+  <style>
+    :root {
+      --panel-opacity: 0.85;
+      --panel: rgba(23, 25, 29, var(--panel-opacity));
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: transparent !important;
+      overflow: hidden;
+      margin: 0;
+      padding: 0;
+    }
+    /* In native WV2 mode, Web Animations API in overlay.html is the single opacity controller
+       (1000ms ease-out fade-in / 500ms ease-in fade-out with seamless mid-fade reversal). */
+    #game-replay-surface {
+      transition: none !important;
+    }
+    #stats {
+      background: rgba(23, 25, 29, var(--panel-opacity)) !important;
+      border-color: rgba(255, 255, 255, 0.14);
+    }
+    #charts .chart {
+      background: rgba(23, 25, 29, var(--panel-opacity)) !important;
+      border-color: rgba(255, 255, 255, 0.14);
+    }
+    #mutatorinfo > div {
+      background: rgba(32, 35, 41, var(--panel-opacity)) !important;
+    }
+    #otherstats > div:not(:empty), #playerstats:not(:empty) {
+      background: rgba(23, 25, 29, var(--panel-opacity)) !important;
+    }
+    /* Interactive mode floating badge (only visible when click-through is OFF) */
+    #wv2-interactive-bar {
+      position: fixed;
+      top: 1.2vh;
+      right: var(--edge);
+      z-index: 9999;
+      display: none;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 10px;
+      border-radius: 6px;
+      background: rgba(21, 23, 26, 0.94);
+      border: 1px solid rgba(242, 194, 48, 0.55);
+      color: #ebe8e2;
+      font-size: var(--small);
+      pointer-events: auto;
+    }
+    body.wv2-interactive #wv2-interactive-bar {
+      display: flex;
+    }
+    body.wv2-interactive #stats {
+      pointer-events: auto;
+      top: 4.8vh;
+      max-height: calc(var(--work-h-vh, 96vh) - 6.8vh);
+    }
+    body.wv2-interactive #card-body {
+      pointer-events: auto;
+    }
+    #wv2-interactive-bar button {
+      background: #24282e;
+      color: #ebe8e2;
+      border: 1px solid #3a4049;
+      border-radius: 4px;
+      padding: 2px 8px;
+      font-size: var(--small);
+      cursor: pointer;
+    }
+    #wv2-interactive-bar button:hover {
+      background: #2e333a;
+    }
+  </style>
+  <script>
+    // Run in native embedded overlay mode (no legacy WebSocket; Rust owns auto-hide timer)
+    window.scoNativeGameView = true;
+    window.__cxlManagedAutoHide = true;
+  </script>
+</head>
+<body data-game-replay-phase="hidden">
+  <div id="wv2-interactive-bar">
+    <span id="wv2-mode-label">可交互模式（可滚动查看）</span>
+    <button id="wv2-lock-btn" type="button">恢复穿透</button>
+    <button id="wv2-hide-btn" type="button">隐藏</button>
+  </div>
+  <div id="bgdiv">
+    <div id="ibgdiv"></div>
+  </div>
+  <div id="analysis-panel" class="no-series">
+    <div id="charts">
+      <div class="chart-flex" id="armyChart"><div class="chart"><canvas></canvas></div></div>
+      <div class="chart-flex" id="supplyChart"><div class="chart"><canvas></canvas></div></div>
+      <div class="chart-flex" id="killedChart"><div class="chart"><canvas></canvas></div></div>
+      <div class="chart-flex" id="miningChart"><div class="chart"><canvas></canvas></div></div>
+      <div class="chart-flex" id="mineralsChart"><div class="chart"><canvas></canvas></div></div>
+      <div class="chart-flex" id="vespeneChart"><div class="chart"><canvas></canvas></div></div>
+      <div class="chart-flex" id="resourcesChart"><div class="chart"><canvas></canvas></div></div>
+    </div>
+  </div>
+  <section id="stats" aria-live="polite">
+    <div id="topstats">
+      <div id="nodata" data-copy="empty"></div>
+      <div id="summary">
+        <div class="headline"><strong id="result"></strong><span id="duration"></span><span id="brutal"></span></div>
+        <div id="weekly-title"></div>
+        <div id="morestats"><span id="map"></span><span id="bonus"></span><span id="record" data-copy="record"></span></div>
+        <div id="archive-summary" data-copy="archiveSummary"></div>
+        <div id="killbar">
+          <div id="killbar1"></div>
+          <div id="killbar2"></div>
+          <div class="killbar-portrait left"><img id="killbar1img" alt=""></div>
+          <div class="killbar-portrait right"><img id="killbar2img" alt=""></div>
+          <span id="percent1"></span><span id="percent2"></span>
+        </div>
+        <div class="names">
+          <div><b id="name1"></b><span id="com1"></span><small id="apm1"></small></div>
+          <div><b id="name2"></b><span id="com2"></span><small id="apm2"></small></div>
+        </div>
+      </div>
+    </div>
+    <div id="card-body">
+      <div id="mutators"></div>
+      <div id="mutatorinfo">
+        <div id="mut0"><img src=""><p></p></div>
+        <div id="mut1"><img src=""><p></p></div>
+        <div id="mut2"><img src=""><p></p></div>
+        <div id="mut3"><img src=""><p></p></div>
+        <div id="mut4"><img src=""><p></p></div>
+        <div id="mut5"><img src=""><p></p></div>
+        <div id="mut6"><img src=""><p></p></div>
+        <div id="mut7"><img src=""><p></p></div>
+        <div id="mut8"><img src=""><p></p></div>
+        <div id="mut9"><img src=""><p></p></div>
+        <div id="mut10"><img src=""><p></p></div>
+        <div id="mut11"><img src=""><p></p></div>
+        <div id="mut12"><img src=""><p></p></div>
+      </div>
+      <section class="commstats" id="commstats1">
+        <header><i></i><strong id="CMname1"></strong><span id="CMtalent1" class="prestige"></span></header>
+        <div id="CMicons1" class="icons"></div>
+        <div id="CMunits1" class="units"></div>
+        <div id="CMmastery1" class="mastery"></div>
+      </section>
+      <section class="commstats" id="commstats2">
+        <header><i></i><strong id="CMname2"></strong><span id="CMtalent2" class="prestige"></span></header>
+        <div id="CMicons2" class="icons"></div>
+        <div id="CMunits2" class="units"></div>
+        <div id="CMmastery2" class="mastery"></div>
+      </section>
+      <section class="commstats" id="amon">
+        <header><i></i><strong id="CMname3"></strong><span id="comp"></span></header>
+        <div id="CMunits3" class="units"></div>
+      </section>
+    </div>
+  </section>
+  <div id="otherstats">
+    <div id="rng"></div>
+    <div id="session"></div>
+    <div id="loader"></div>
+  </div>
+  <div id="playerstats"></div>
+
+  <script src="layouts/chart.min.js"></script>
+  <script src="layouts/charts.js"></script>
+  <script src="layouts/main.js"></script>
+  <script src="layouts/overlay.js"></script>
+  <script>
+    (async function initWv2Overlay() {
+      let catalogsReady = false;
+      let loadedGameNames = { maps: {}, mutators: {}, aliases: {}, terms: {}, weekly: {} };
+      let mutatorIconMap = {};
+      let mutatorIconLower = {};
+      let mutatorIconFallback = '_placeholder.png';
+
+      window.scoMutatorFallbackUrl = function () {
+        return 'Mutator Icons/' + encodeURIComponent(mutatorIconFallback);
+      };
+
+      window.scoMutatorIconUrl = function (id) {
+        const raw = String(id || '').trim();
+        if (!raw) return window.scoMutatorFallbackUrl();
+        let fn = mutatorIconMap[raw];
+        if (!fn && loadedGameNames.aliases && loadedGameNames.aliases[raw]) {
+          fn = mutatorIconMap[loadedGameNames.aliases[raw]];
+        }
+        if (!fn) fn = mutatorIconLower[raw.toLowerCase()];
+        if (!fn) fn = mutatorIconFallback;
+        return 'Mutator Icons/' + encodeURIComponent(fn);
+      };
+
+      try {
+        const [gnRes, termsRes, weeklyRes, catRes, iconsRes] = await Promise.all([
+          fetch('layouts/game_names.json'),
+          fetch('layouts/zh_game_terms.json'),
+          fetch('layouts/weekly_names.json'),
+          fetch('layouts/catalog.json'),
+          fetch('layouts/mutator_icons.json'),
+        ]);
+        const gn = await gnRes.json();
+        const terms = await termsRes.json();
+        const weekly = await weeklyRes.json();
+        const cat = await catRes.json();
+        const iconSpec = await iconsRes.json().catch(() => ({}));
+        mutatorIconFallback = (iconSpec && iconSpec.fallback) || '_placeholder.png';
+        mutatorIconMap = (iconSpec && iconSpec.icons) || {};
+        mutatorIconLower = {};
+        for (const [k, v] of Object.entries(mutatorIconMap)) {
+          mutatorIconLower[String(k).trim().toLowerCase()] = v;
+        }
+        loadedGameNames = Object.assign({ maps: {}, mutators: {}, aliases: {} }, gn, {
+          terms: terms || {},
+          weekly: (weekly && weekly.titles) || {},
+        });
+        const labels = {};
+        for (const item of cat || []) {
+          if (item && item.id) {
+            labels[item.id] = {
+              name: item.name_zh || item.id,
+              description: item.description_zh || '',
+              description_en: item.description_en || '',
+            };
+          }
+        }
+        window.scoFactorLabels = labels;
+        if (typeof gameNames !== 'undefined') {
+          gameNames = loadedGameNames;
+        }
+      } catch (e) {
+        console.error('Failed to load overlay catalogs:', e);
+      }
+      catalogsReady = true;
+
+      window.setOverlayOpacity = function (alpha) {
+        const clamped = Math.max(0.3, Math.min(1.0, Number(alpha) || 0.85));
+        document.documentElement.style.setProperty('--panel-opacity', String(clamped));
+      };
+
+      window.__ovScale = 1.0;
+      window.setOverlayScale = function (scale) {
+        const raw = Number(scale);
+        const clamped = Number.isFinite(raw) ? Math.max(0.7, Math.min(2.0, raw)) : 1.0;
+        window.__ovScale = clamped;
+        document.documentElement.style.setProperty('--ov-scale', clamped.toFixed(4));
+        if (typeof window.cxlRescaleCharts === 'function') {
+          window.cxlRescaleCharts();
+        }
+        if (typeof window.cxlFitAllMasteries === 'function') {
+          requestAnimationFrame(() => window.cxlFitAllMasteries());
+        }
+      };
+
+      window.setOverlayModeLabel = function (clickThrough) {
+        document.body.classList.toggle('wv2-interactive', !clickThrough);
+        const zh = /^zh/i.test(document.documentElement.lang || '');
+        document.getElementById('wv2-mode-label').textContent = zh
+          ? '可交互模式（可滚动查看）'
+          : 'Interactive mode (scrollable)';
+        document.getElementById('wv2-lock-btn').textContent = zh ? '恢复穿透' : 'Click-through';
+        document.getElementById('wv2-hide-btn').textContent = zh ? '隐藏' : 'Hide';
+      };
+
+      window.cxlUpdateConfig = function (init) {
+        if (!init) return;
+        const merged = Object.assign({}, init, { game_names: loadedGameNames });
+        if (typeof initColorsDuration === 'function') {
+          initColorsDuration(merged);
+        }
+        if (init.opacity != null) window.setOverlayOpacity(init.opacity);
+        if (init.overlayScale != null) window.setOverlayScale(init.overlayScale);
+        if (init.clickThrough != null) window.setOverlayModeLabel(init.clickThrough);
+      };
+
+      window.cxlRenderPlayerWinrates = function (payload) {
+        if (!payload) return;
+        if (payload.init) window.cxlUpdateConfig(payload.init);
+        if (typeof playerWinrate === 'function') {
+          playerWinrate({ data: payload.data || {} });
+        }
+      };
+
+      const decodedImageCache = new Set();
+      let latestRenderSeq = 0;
+      let lastRenderedHash = '';
+      let activeFadeAnim = null;
+      let activeFadeTimer = null;
+      let surfaceTargetOp = 0;
+
+      const FADE_IN_MS = 1000;
+      const FADE_OUT_MS = 500;
+
+      function getSurfaceEl() {
+        return document.getElementById('game-replay-surface');
+      }
+
+      function transitionsEnabled() {
+        const mode = String(window.__cxlTransitionsMode || 'always').toLowerCase();
+        if (mode === 'never' || mode === 'off') return false;
+        if (mode === 'system') {
+          return !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+        }
+        return true;
+      }
+
+      function currentSurfaceOpacity() {
+        const s = getSurfaceEl();
+        if (!s) return 0;
+        const v = parseFloat(getComputedStyle(s).opacity);
+        return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0;
+      }
+
+      function cancelActiveFade(freezeAtCurrent) {
+        const s = getSurfaceEl();
+        const cur = currentSurfaceOpacity();
+        if (activeFadeTimer) {
+          clearTimeout(activeFadeTimer);
+          activeFadeTimer = null;
+        }
+        if (s && freezeAtCurrent) {
+          s.style.opacity = String(cur);
+        }
+        if (activeFadeAnim) {
+          try { activeFadeAnim.cancel(); } catch (e) {}
+          activeFadeAnim = null;
+        }
+        return cur;
+      }
+
+      window.cxlGetFadeState = function () {
+        return {
+          phase: document.body.dataset.gameReplayPhase || 'hidden',
+          opacity: Math.round(currentSurfaceOpacity() * 10000) / 10000,
+          target: surfaceTargetOp,
+          mode: window.__cxlTransitionsMode || 'always',
+          transitionsEnabled: transitionsEnabled(),
+          hash: lastRenderedHash,
+        };
+      };
+
+      function notifyFrameReady(seq) {
+        if (!seq || !window.__TAURI__ || !window.__TAURI__.core) return;
+        window.__TAURI__.core.invoke('overlay_frame_ready', { seq }).catch(() => {});
+      }
+
+      function waitTwoFrames(maxWaitMs = 90) {
+        return new Promise((resolve) => {
+          let done = false;
+          const finish = () => {
+            if (done) return;
+            done = true;
+            resolve();
+          };
+          const timer = setTimeout(finish, maxWaitMs);
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              clearTimeout(timer);
+              finish();
+            });
+          });
+        });
+      }
+
+      window.cxlSnapOpaqueForCapture = async function (seq) {
+        const nSeq = Number(seq) || 0;
+        if (nSeq > latestRenderSeq) latestRenderSeq = nSeq;
+        const s = getSurfaceEl();
+        if (s && surfaceTargetOp === 1) {
+          s.style.opacity = '1';
+          cancelActiveFade(false);
+          s.style.opacity = '1';
+          document.body.dataset.gameReplayPhase = 'shown';
+        }
+        await waitTwoFrames(90);
+        notifyFrameReady(nSeq);
+      };
+
+      function collectReplayImageUrls(ev) {
+        if (!ev) return [];
+        const urls = [];
+        ['mainCommander', 'allyCommander'].forEach((k) => {
+          if (ev[k]) {
+            const cName = ev[k] === 'Han & Horner' ? 'Horner' : ev[k];
+            urls.push('Commanders/' + encodeURIComponent(cName) + '.png');
+          }
+        });
+        (ev.mutators || []).forEach((id) => {
+          if (id) urls.push(window.scoMutatorIconUrl(id));
+        });
+        ['mainIcons', 'allyIcons'].forEach((k) => {
+          const ic = ev[k] || {};
+          for (const [ik, iv] of Object.entries(ic)) {
+            if (ik === 'outlaws' && Array.isArray(iv)) {
+              iv.forEach((o) => { if (o) urls.push('Icons/' + o + '.png'); });
+            } else if (iv > 0) {
+              urls.push('Icons/' + ik + '.png');
+            }
+          }
+        });
+        return urls;
+      }
+
+      function preloadImageUrls(urls) {
+        const todo = urls.filter((u) => u && !decodedImageCache.has(u));
+        if (!todo.length) return Promise.resolve();
+        return Promise.all(
+          todo.map(
+            (url) =>
+              new Promise((resolve) => {
+                const img = new Image();
+                let settled = false;
+                const finish = () => {
+                  if (settled) return;
+                  settled = true;
+                  clearTimeout(timer);
+                  decodedImageCache.add(url);
+                  resolve();
+                };
+                const timer = setTimeout(finish, 220);
+                img.onload = () => {
+                  if (typeof img.decode === 'function') {
+                    img.decode().then(finish, finish);
+                  } else {
+                    finish();
+                  }
+                };
+                img.onerror = finish;
+                img.src = url;
+              })
+          )
+        );
+      }
+
+      window.cxlPrepareHide = async function (seq) {
+        const nSeq = Number(seq) || 0;
+        if (nSeq > latestRenderSeq) latestRenderSeq = nSeq;
+        const s = getSurfaceEl();
+        const cur = cancelActiveFade(true);
+        surfaceTargetOp = 0;
+
+        const finishHidden = async () => {
+          if (nSeq !== latestRenderSeq) return;
+          if (s) s.style.opacity = '0';
+          if (typeof hidestats === 'function') hidestats();
+          document.body.dataset.gameReplayPhase = 'hidden';
+          await waitTwoFrames(75);
+          if (nSeq === latestRenderSeq) {
+            notifyFrameReady(nSeq);
+          }
+        };
+
+        if (!s || cur <= 0.01 || !transitionsEnabled() || typeof s.animate !== 'function') {
+          await finishHidden();
+          return;
+        }
+
+        document.body.dataset.gameReplayPhase = 'leaving';
+        const dur = Math.max(16, Math.round(FADE_OUT_MS * cur));
+        let settled = false;
+        const onDone = () => {
+          if (settled) return;
+          settled = true;
+          if (activeFadeTimer) {
+            clearTimeout(activeFadeTimer);
+            activeFadeTimer = null;
+          }
+          if (nSeq === latestRenderSeq && s) {
+            s.style.opacity = '0';
+          }
+          if (activeFadeAnim) {
+            try { activeFadeAnim.cancel(); } catch (e) {}
+            activeFadeAnim = null;
+          }
+          finishHidden();
+        };
+
+        const anim = s.animate(
+          [{ opacity: cur }, { opacity: 0 }],
+          { duration: dur, easing: 'ease-in', fill: 'forwards' }
+        );
+        activeFadeAnim = anim;
+        anim.onfinish = onDone;
+        activeFadeTimer = setTimeout(onDone, dur + 260);
+      };
+
+      window.cxlRenderReplay = async function (payload) {
+        if (!payload) return;
+        const seq = Number(payload.renderSeq || 0);
+        if (seq > 0 && seq < latestRenderSeq) return;
+        if (seq > 0) latestRenderSeq = seq;
+
+        if (!catalogsReady) {
+          window.__cxlPending = payload;
+          return;
+        }
+
+        const nextHash = (payload.event && payload.event.hash) ? String(payload.event.hash) : '';
+        const preOp = currentSurfaceOpacity();
+        const sameHashMidFade = !!(nextHash && nextHash === lastRenderedHash && preOp > 0.02);
+
+        // Background-prepare: preload & decode all portraits/icons BEFORE mutating DOM
+        // so the previous replay remains intact until the new frame swaps atomically.
+        if (payload.event && !sameHashMidFade) {
+          await preloadImageUrls(collectReplayImageUrls(payload.event));
+        }
+        if (seq > 0 && seq !== latestRenderSeq) return;
+
+        let shouldAnimateIn = false;
+        let startOp = 0;
+
+        await new Promise((resolve) => {
+          requestAnimationFrame(() => {
+            if (seq > 0 && seq !== latestRenderSeq) {
+              resolve();
+              return;
+            }
+            const s = getSurfaceEl();
+            startOp = cancelActiveFade(true);
+
+            if (payload.init) {
+              window.cxlUpdateConfig(payload.init);
+            }
+            if (payload.opacity != null) window.setOverlayOpacity(payload.opacity);
+            if (payload.clickThrough != null) window.setOverlayModeLabel(payload.clickThrough);
+
+            if (payload.event) {
+              const mustRebuildDom = !sameHashMidFade || payload.forceRefresh === true;
+              if (mustRebuildDom) {
+                if (typeof postGameStats === 'function') {
+                  postGameStats(payload.event);
+                }
+                if (typeof showstats === 'function') {
+                  showstats();
+                }
+                lastRenderedHash = nextHash;
+              }
+              const statsEl = document.getElementById('stats');
+              if (statsEl) statsEl.style.right = 'var(--edge)';
+              const chartsEl = document.getElementById('charts');
+              if (chartsEl) chartsEl.style.opacity = '1';
+              if (mustRebuildDom) {
+                const cardBody = document.getElementById('card-body');
+                if (cardBody) cardBody.scrollTop = 0;
+                if (typeof window.cxlFitAllMasteries === 'function') {
+                  window.cxlFitAllMasteries();
+                }
+              }
+
+              const alreadyOpaque = startOp >= 0.985 && surfaceTargetOp === 1;
+              surfaceTargetOp = 1;
+              if (alreadyOpaque || !transitionsEnabled() || !s || typeof s.animate !== 'function') {
+                if (s) s.style.opacity = '1';
+                document.body.dataset.gameReplayPhase = 'shown';
+                shouldAnimateIn = false;
+              } else {
+                // Keep exact startOp for 1 compositor frame so new replay paints cleanly before fade starts
+                s.style.opacity = String(startOp);
+                shouldAnimateIn = true;
+              }
+            }
+            resolve();
+          });
+        });
+
+        if (seq > 0 && seq !== latestRenderSeq) return;
+
+        if (shouldAnimateIn) {
+          // Wait 1 rAF so Chromium commits the updated replay DOM at startOp before fading in
+          await new Promise((res) => requestAnimationFrame(res));
+          if (seq > 0 && seq !== latestRenderSeq) return;
+          const s = getSurfaceEl();
+          if (s) {
+            document.body.dataset.gameReplayPhase = 'entering';
+            const dur = Math.max(16, Math.round(FADE_IN_MS * (1 - startOp)));
+            let settled = false;
+            const onDone = () => {
+              if (settled) return;
+              settled = true;
+              if (activeFadeTimer) {
+                clearTimeout(activeFadeTimer);
+                activeFadeTimer = null;
+              }
+              if (seq === 0 || seq === latestRenderSeq) {
+                s.style.opacity = '1';
+                document.body.dataset.gameReplayPhase = 'shown';
+              }
+              if (activeFadeAnim) {
+                try { activeFadeAnim.cancel(); } catch (e) {}
+                activeFadeAnim = null;
+              }
+            };
+            const anim = s.animate(
+              [{ opacity: startOp }, { opacity: 1 }],
+              { duration: dur, easing: 'ease-out', fill: 'forwards' }
+            );
+            activeFadeAnim = anim;
+            anim.onfinish = onDone;
+            activeFadeTimer = setTimeout(onDone, dur + 300);
+          }
+          if (seq > 0 && seq === latestRenderSeq) {
+            notifyFrameReady(seq);
+          }
+          return;
+        }
+
+        // Instant show / switch while already opaque: wait for compositor commit before signaling Rust.
+        await waitTwoFrames(90);
+        if (seq > 0 && seq === latestRenderSeq) {
+          notifyFrameReady(seq);
+        }
+      };
+
+      document.getElementById('wv2-lock-btn').addEventListener('click', () => {
+        if (window.__TAURI__ && window.__TAURI__.core) {
+          window.__TAURI__.core.invoke('overlay_set_click_through', { enabled: true }).catch(() => {});
+        }
+      });
+      document.getElementById('wv2-hide-btn').addEventListener('click', () => {
+        if (window.__TAURI__ && window.__TAURI__.core) {
+          window.__TAURI__.core.invoke('overlay_hide').catch(() => {});
+        }
+      });
+
+      if (window.__TAURI__ && window.__TAURI__.event) {
+        window.__TAURI__.event.listen('overlay:opacity', (ev) => {
+          window.setOverlayOpacity(ev.payload);
+        });
+      }
+
+      if (window.__cxlPending) {
+        const pending = window.__cxlPending;
+        window.__cxlPending = null;
+        window.cxlRenderReplay(pending);
+      } else if (window.__TAURI__ && window.__TAURI__.core) {
+        try {
+          const pending = await window.__TAURI__.core.invoke('overlay_take_pending');
+          if (pending) window.cxlRenderReplay(pending);
+        } catch (e) {}
+      }
+    })();
+  </script>
+</body>
+</html>

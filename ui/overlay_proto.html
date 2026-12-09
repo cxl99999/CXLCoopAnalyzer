@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <title>CXL Overlay Prototype</title>
+  <style>
+    :root {
+      --panel-opacity: 0.78;
+      --p1: #00BB00;
+      --p2: #FFFF00;
+      --ink: #ebe8e2;
+      --sub: #a9adb3;
+      --muted: #7d838b;
+      --line: rgba(255, 255, 255, 0.14);
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      background: transparent !important;
+      overflow: hidden;
+      font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+      font-variant-numeric: tabular-nums;
+      color: var(--ink);
+      user-select: none;
+    }
+    #overlay-root {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      background: transparent;
+      pointer-events: none;
+    }
+    #proto-card {
+      position: absolute;
+      top: 5vh;
+      right: 2.2vh;
+      width: min(46vh, 450px, 50vw);
+      background: rgba(23, 25, 29, var(--panel-opacity));
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 10px;
+      padding: 16px 18px;
+      box-shadow: 0 12px 34px rgba(0, 0, 0, 0.42);
+      pointer-events: auto;
+    }
+    .headline {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      margin-bottom: 6px;
+    }
+    .result { font-size: 24px; font-weight: 700; color: var(--ink); }
+    .meta { font-size: 13px; color: var(--sub); }
+    .badge {
+      margin-left: auto;
+      font-size: 12px;
+      color: #f2c230;
+      background: rgba(242, 194, 48, 0.14);
+      border: 1px solid rgba(242, 194, 48, 0.35);
+      border-radius: 4px;
+      padding: 2px 7px;
+    }
+    .killbar {
+      position: relative;
+      height: 36px;
+      border-radius: 5px;
+      overflow: hidden;
+      background: rgba(36, 40, 46, 0.9);
+      margin: 10px 0;
+      display: flex;
+    }
+    .kb1 { width: 62%; background: linear-gradient(90deg, rgba(0,187,0,0.85), rgba(0,187,0,0.55)); }
+    .kb2 { width: 38%; background: linear-gradient(90deg, rgba(255,255,0,0.55), rgba(255,255,0,0.85)); }
+    .pct {
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%);
+      padding: 2px 6px;
+      border-radius: 3px;
+      background: rgba(13, 14, 16, 0.72);
+      font-weight: 600;
+      font-size: 14px;
+      color: #fff;
+    }
+    .pct.l { left: 8px; }
+    .pct.r { right: 8px; }
+    .players {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      margin-bottom: 10px;
+    }
+    .p1 { color: var(--p1); font-weight: 600; }
+    .p2 { color: var(--p2); font-weight: 600; }
+    .proto-controls {
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--sub);
+    }
+    #interactive-btn {
+      background: rgba(242, 194, 48, 0.18);
+      color: #ebe8e2;
+      border: 1px solid rgba(242, 194, 48, 0.55);
+      border-radius: 4px;
+      padding: 4px 10px;
+      cursor: pointer;
+      font-size: 12px;
+    }
+    #proto-chart-card {
+      position: absolute;
+      top: 5vh;
+      left: 2.2vh;
+      width: min(44vh, 420px, 40vw);
+      height: 210px;
+      background: rgba(23, 25, 29, var(--panel-opacity));
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 10px;
+      padding: 12px 14px;
+      pointer-events: auto;
+    }
+    .chart-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink);
+      margin-bottom: 8px;
+    }
+    svg.spark { width: 100%; height: 155px; display: block; }
+  </style>
+</head>
+<body>
+  <div id="overlay-root">
+    <div id="proto-chart-card">
+      <div class="chart-title">击杀数曲线（半透明面板测试）</div>
+      <svg class="spark" viewBox="0 0 360 140" preserveAspectRatio="none">
+        <line x1="0" y1="35" x2="360" y2="35" stroke="rgba(255,255,255,0.08)" />
+        <line x1="0" y1="70" x2="360" y2="70" stroke="rgba(255,255,255,0.08)" />
+        <line x1="0" y1="105" x2="360" y2="105" stroke="rgba(255,255,255,0.08)" />
+        <polyline fill="none" stroke="#00BB00" stroke-width="2.5" points="0,132 50,122 100,104 160,82 220,58 290,34 360,16" />
+        <polyline fill="none" stroke="#FFFF00" stroke-width="2.5" points="0,134 50,126 100,115 160,102 220,86 290,68 360,52" />
+      </svg>
+    </div>
+    <section id="proto-card">
+      <div class="headline">
+        <span class="result">胜利</span>
+        <span class="meta">19:34 · 虚空撕裂</span>
+        <span class="badge" id="mode-badge">残酷+2 · 种子复算</span>
+      </div>
+      <div class="killbar">
+        <div class="kb1"></div>
+        <div class="kb2"></div>
+        <span class="pct l">62%</span>
+        <span class="pct r">38%</span>
+      </div>
+      <div class="players">
+        <div><span class="p1">测试甲 · 斯托科夫</span><br><span class="meta">612 击杀 · 118 APM</span></div>
+        <div style="text-align:right"><span class="p2">测试乙 · 德哈卡</span><br><span class="meta">375 击杀 · 104 APM</span></div>
+      </div>
+      <div class="proto-controls">
+        <span id="state-text">不透明度 78% · 鼠标穿透</span>
+        <button id="interactive-btn" type="button">交互点击计数: 0</button>
+      </div>
+    </section>
+  </div>
+  <script>
+    window.__protoClicks = 0;
+    const btn = document.getElementById('interactive-btn');
+    const stateText = document.getElementById('state-text');
+    let currentOpacity = 0.78;
+    let currentClickThrough = true;
+
+    function refreshLabel() {
+      const pct = Math.round(currentOpacity * 100);
+      stateText.textContent = `不透明度 ${pct}% · ${currentClickThrough ? '鼠标穿透' : '可交互'}`;
+    }
+
+    btn.addEventListener('click', () => {
+      window.__protoClicks += 1;
+      btn.textContent = `交互点击计数: ${window.__protoClicks}`;
+      if (window.__TAURI__ && window.__TAURI__.core) {
+        window.__TAURI__.core.invoke('proto_report_click', { count: window.__protoClicks }).catch(() => {});
+      }
+    });
+
+    window.setOverlayOpacity = function (alpha) {
+      currentOpacity = Math.max(0.3, Math.min(1.0, Number(alpha) || 0.78));
+      document.documentElement.style.setProperty('--panel-opacity', String(currentOpacity));
+      refreshLabel();
+    };
+
+    window.setOverlayModeLabel = function (clickThrough) {
+      currentClickThrough = !!clickThrough;
+      refreshLabel();
+    };
+
+    if (window.__TAURI__ && window.__TAURI__.event) {
+      window.__TAURI__.event.listen('overlay:opacity', (ev) => {
+        window.setOverlayOpacity(ev.payload);
+      });
+      window.__TAURI__.event.listen('overlay:mode', (ev) => {
+        window.setOverlayModeLabel(ev.payload);
+      });
+    }
+  </script>
+</body>
+</html>

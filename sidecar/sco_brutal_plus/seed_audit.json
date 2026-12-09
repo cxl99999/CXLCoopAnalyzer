@@ -1,0 +1,223 @@
+{
+  "schema": 1,
+  "starcoop": {
+    "47d0ad7e12cbbb11e9c514a47868b79245750e46ad6c0aa5e47a10f7bf13f8a5": {
+      "members": {
+        "libcomi.galaxy": "2c44f6ebe02fce3000914134523940acca5d8ed8282004cf297559cc6e11ad2b",
+        "libcomu.galaxy": "a39ee57fd7121ee53d6308e95cd3441e24dba5f16c22d873d5417a2610ccb760",
+        "libcomu_h.galaxy": "e79e5be0505a81ddc8e9a10c06798a8e05946751341b8e5b61538389c2ffc8f9",
+        "gamedata/userdata.xml": "f36318241f17d468562802be23d1bfd5afc007d2e110df5f90abbafd62bf4ad0",
+        "libcoui.galaxy": "4f5ad662972367bf53b2161f1012c7e833b466b55122da3fbe7b6c99f93decc1",
+        "libcooc.galaxy": "2cfb852870ee83d29518af56a83502cb768b276a1063ba9d1c6e12a9170e1f48"
+      }
+    },
+    "17a8f66153b77a45b38879898637dc39d3aa101b4fb25019a1f5e446cc857c79": {
+      "members": {
+        "libcomi.galaxy": "2c44f6ebe02fce3000914134523940acca5d8ed8282004cf297559cc6e11ad2b",
+        "libcomu.galaxy": "a39ee57fd7121ee53d6308e95cd3441e24dba5f16c22d873d5417a2610ccb760",
+        "libcomu_h.galaxy": "e79e5be0505a81ddc8e9a10c06798a8e05946751341b8e5b61538389c2ffc8f9",
+        "gamedata/userdata.xml": "f36318241f17d468562802be23d1bfd5afc007d2e110df5f90abbafd62bf4ad0",
+        "libcoui.galaxy": "4f5ad662972367bf53b2161f1012c7e833b466b55122da3fbe7b6c99f93decc1",
+        "libcooc.galaxy": "2cfb852870ee83d29518af56a83502cb768b276a1063ba9d1c6e12a9170e1f48"
+      }
+    }
+  },
+  "dependencies": {
+    "0569d395f6e419c2db435d566bf323b9f849756d3a31d18f7905b4bbc09b237f": {
+      "name": "Allied Commanders",
+      "approved": true
+    }
+  },
+  "maps": {
+    "1f720523a4466ecbf65989c022f16953e8b0294626f5579050698b1184440bae": {
+      "name": "Chain of Ascension",
+      "script_sha256": "4dffa29028454c01ddbee6df3e0c0d1163d154fb3efdb59796fbcc18aa2f01ee",
+      "approved": true,
+      "required_later_dependencies": [
+        "0569d395f6e419c2db435d566bf323b9f849756d3a31d18f7905b4bbc09b237f"
+      ]
+    },
+    "a1008367f74b6b270bbd35815d29fb371e97d8c420bd8f2b8871c60c9cf2997e": {
+      "name": "Cradle of Death",
+      "script_sha256": "e6fdf6183fd56fd6bc1eb99b3381bc89da6be742a7542e1a59a4e727377a1bd4",
+      "approved": true,
+      "required_later_dependencies": [
+        "0569d395f6e419c2db435d566bf323b9f849756d3a31d18f7905b4bbc09b237f"
+      ]
+    },
+    "d2dc0fa6e0bc390050e511a2f11f184e6c8c936871b0579231660283f30ee9e1": {
+      "name": "Dead of Night",
+      "script_sha256": "bf5585214ff0918a8cdb30e1cc42017ad01c1c0cc3fb16c5d7a1f9e27b6dfda6",
+      "approved": true,
+      "required_later_dependencies": [
+        "0569d395f6e419c2db435d566bf323b9f849756d3a31d18f7905b4bbc09b237f"
+      ]
+    },
+    "b3d3ab918516c9f99305ba8667e7a11db7bb5ff93f060be775327f28b17ef8c6": {
+      "name": "Lock & Load",
+      "script_sha256": "4dd9d068300be6cb2d58831bdd4167c82f7fcf8ae1ca15f5a7ace691d5fe6dce",
+      "approved": true,
+      "required_later_dependencies": [
+        "0569d395f6e419c2db435d566bf323b9f849756d3a31d18f7905b4bbc09b237f"
+      ]
+    },
+    "a2a84babaebbeb6bd2dc0fc06f05e61a04a3b8ca7e78346b58b8ea27828d16ca": {
+      "name": "Malwarfare",
+      "script_sha256": "b291410ba5e2953f18c63319d10a59a7141d97e64f6d821b23a64349ba5cc9dd",
+      "approved": true,
+      "required_later_dependencies": [
+        "0569d395f6e419c2db435d566bf323b9f849756d3a31d18f7905b4bbc09b237f"
+      ]
+    },
+    "57670d4aaa2e45056f61f942316c5da83ab05a92155eca0fe10c62b1ee187345": {
+      "name": "Miner Evacuation",
+      "script_sha256": "7131abfecc49d345f66f72b4eceb607764fac626569c277c87ac9cd2a88a60ac",
+      "approved": true,
+      "required_later_dependencies": [
+        "0569d395f6e419c2db435d566bf323b9f849756d3a31d18f7905b4bbc09b237f"
+      ]
+    },
+    "9486c9499dc71914fbfd9dea497d0f51d6e4015e527cf6cfec3b17fb326459eb": {
+      "name": "Mist Opportunities",
+      "script_sha256": "7a8437b0afd1136a8a5a7518e97dd49237d69ffd872420e09a42e78bc88d910d",
+      "approved": true,
+      "required_later_dependencies": [
+        "0569d395f6e419c2db435d566bf323b9f849756d3a31d18f7905b4bbc09b237f"
+      ]
+    },
+    "6ef1d8a13dfaf718f117ff859bd430202d24e09eb5bcee1cb9716a3959f8aa66": {
+      "name": "Oblivion Express",
+      "script_sha256": "3668dcb21118885caa92054ade8b0fb64ead1c863eac2035f48c6dd502fbeb9b",
+      "approved": true,
+      "required_later_dependencies": [
+        "0569d395f6e419c2db435d566bf323b9f849756d3a31d18f7905b4bbc09b237f"
+      ]
+    },
+    "361eacb2ae00c9c3fed0ae069251cc27865e142fcd1f2d9318c92685d81f969b": {
+      "name": "Part and Parcel",
+      "script_sha256": "0f34586c86056ed035478a43ccc62ec87973b16a8ceee26a3e8af71790789587",
+      "approved": true,
+      "required_later_dependencies": [
+        "0569d395f6e419c2db435d566bf323b9f849756d3a31d18f7905b4bbc09b237f"
+      ]
+    },
+    "1d8e4c49476c03c2e7b2c21296938551c483bf0e601a580aca4ba9a5f3164d78": {
+      "name": "Rifts to Korhal",
+      "script_sha256": "f0402314b09283ee08d535153125f35c0c4687d6d4a5b7ccaae6c42004f6b6db",
+      "approved": true,
+      "required_later_dependencies": [
+        "0569d395f6e419c2db435d566bf323b9f849756d3a31d18f7905b4bbc09b237f"
+      ]
+    },
+    "e0e545487c1c1da6a261cfb6f009084e1f83646a437b0921717cfea904fc92b9": {
+      "name": "Scythe of Amon",
+      "script_sha256": "d62bc82c790df1ff67635ee5d3311683b7c70513e6eebd68b5511bae8d447eee",
+      "approved": true,
+      "required_later_dependencies": [
+        "0569d395f6e419c2db435d566bf323b9f849756d3a31d18f7905b4bbc09b237f"
+      ]
+    },
+    "71c727a48c1636eea3f652804584a468a2e0f54c8f4f13a76971486e7f781697": {
+      "name": "Temple of the Past",
+      "script_sha256": "883964e8063677cae6642c625b2432fa674a15610ff14e8a7de75ed983132294",
+      "approved": true,
+      "required_later_dependencies": [
+        "0569d395f6e419c2db435d566bf323b9f849756d3a31d18f7905b4bbc09b237f"
+      ]
+    },
+    "467f5779705313b497ca37fe8dc869f66fa4f06192df1205726a810f4430cf7c": {
+      "name": "The Vermillion Problem",
+      "script_sha256": "918555f348989f9a82084223123b8523994347bab5f95026ad4abb31bfcec0e7",
+      "approved": true,
+      "required_later_dependencies": [
+        "0569d395f6e419c2db435d566bf323b9f849756d3a31d18f7905b4bbc09b237f"
+      ]
+    },
+    "e0f8031e8400c83ab6bf7d06e32b17348507fde93ebfc177ee5395e3b92736e9": {
+      "name": "Void Launch",
+      "script_sha256": "a8321b0899b9c9f2faf3a2359ffcab9065b4b7e419921fabcfc4887d91239ac0",
+      "approved": true,
+      "required_later_dependencies": [
+        "0569d395f6e419c2db435d566bf323b9f849756d3a31d18f7905b4bbc09b237f"
+      ]
+    },
+    "d755532dd0f642d65d5487b64c7e9140c4665f79cc61a0e49568989945d9c173": {
+      "name": "Void Thrashing",
+      "script_sha256": "0c64ea24b6842d89471854e71f30dc4e7dcd1149db7c115b3b9ee2ea489b8023",
+      "approved": true,
+      "required_later_dependencies": [
+        "0569d395f6e419c2db435d566bf323b9f849756d3a31d18f7905b4bbc09b237f"
+      ]
+    }
+  },
+  "validated": [
+    [
+      92028,
+      "1d8e4c49476c03c2e7b2c21296938551c483bf0e601a580aca4ba9a5f3164d78"
+    ],
+    [
+      92028,
+      "467f5779705313b497ca37fe8dc869f66fa4f06192df1205726a810f4430cf7c"
+    ],
+    [
+      92028,
+      "71c727a48c1636eea3f652804584a468a2e0f54c8f4f13a76971486e7f781697"
+    ],
+    [
+      92028,
+      "9486c9499dc71914fbfd9dea497d0f51d6e4015e527cf6cfec3b17fb326459eb"
+    ],
+    [
+      92028,
+      "a1008367f74b6b270bbd35815d29fb371e97d8c420bd8f2b8871c60c9cf2997e"
+    ],
+    [
+      92174,
+      "1d8e4c49476c03c2e7b2c21296938551c483bf0e601a580aca4ba9a5f3164d78"
+    ],
+    [
+      92174,
+      "467f5779705313b497ca37fe8dc869f66fa4f06192df1205726a810f4430cf7c"
+    ],
+    [
+      92174,
+      "6ef1d8a13dfaf718f117ff859bd430202d24e09eb5bcee1cb9716a3959f8aa66"
+    ],
+    [
+      92174,
+      "b3d3ab918516c9f99305ba8667e7a11db7bb5ff93f060be775327f28b17ef8c6"
+    ],
+    [
+      92174,
+      "e0e545487c1c1da6a261cfb6f009084e1f83646a437b0921717cfea904fc92b9"
+    ],
+    [
+      92440,
+      "d2dc0fa6e0bc390050e511a2f11f184e6c8c936871b0579231660283f30ee9e1"
+    ],
+    [
+      92440,
+      "d755532dd0f642d65d5487b64c7e9140c4665f79cc61a0e49568989945d9c173"
+    ],
+    [
+      92440,
+      "e0e545487c1c1da6a261cfb6f009084e1f83646a437b0921717cfea904fc92b9"
+    ],
+    [
+      96314,
+      "d755532dd0f642d65d5487b64c7e9140c4665f79cc61a0e49568989945d9c173"
+    ],
+    [
+      98370,
+      "a1008367f74b6b270bbd35815d29fb371e97d8c420bd8f2b8871c60c9cf2997e"
+    ],
+    [
+      98370,
+      "d755532dd0f642d65d5487b64c7e9140c4665f79cc61a0e49568989945d9c173"
+    ],
+    [
+      98370,
+      "e0f8031e8400c83ab6bf7d06e32b17348507fde93ebfc177ee5395e3b92736e9"
+    ]
+  ]
+}

@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+*.pyo
+*.pdb
+*.SC2Replay
+node_modules/
+target/
+sidecar_runtime/
+/release_*/
+*.zip

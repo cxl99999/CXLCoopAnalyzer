@@ -1,0 +1,493 @@
+// Bilingual UI & game-data localization (aligned with v35 zh_audit, localization.py, statistics_zh.json, upstream_zh.json).
+export const UI_ZH = {
+  // Navigation & shell
+  "Games": "对局",
+  "Statistics": "统计",
+  "Weeklies": "每周突变",
+  "Players": "玩家",
+  "Links": "链接",
+  "Settings": "设置",
+  "App": "应用",
+  "Next phase": "下一阶段",
+  "Version": "版本",
+
+  // Games page
+  "Search placeholder": "地图、因子、周突变、玩家或指挥官",
+  "All": "全部",
+  "Victories": "胜局",
+  "Defeats": "败局",
+  "Any difficulty": "全部难度",
+  "Brutal+": "残酷+",
+  "Brutal+ 1–3": "残酷+ 1–3",
+  "Brutal+ 4–6": "残酷+ 4–6",
+  "Brutal": "残酷",
+  "Hard": "困难",
+  "Normal": "普通",
+  "Casual": "休闲",
+  "Mutation": "每周突变",
+  "Custom mutation": "自定义突变",
+  "Show games without replay file": "显示没有录像文件的对局",
+  "Date": "日期",
+  "Map · result": "地图 · 结果",
+  "You + ally": "你 + 盟友",
+  "Kill share": "击杀占比",
+  "Length": "时长",
+  "Victory": "胜利",
+  "Defeat": "失败",
+  "Mutators": "突变因子",
+  "Mutator": "突变因子",
+  "Replay": "录像",
+  "Played": "对局时间",
+  "Enemy": "敌方",
+  "Difficulty": "难度",
+  "Region": "地区",
+  "Game version": "游戏版本",
+  "Mastery": "精通",
+  "Prestige": "威望",
+  "Power sets": "精通分组",
+  "Show overlay": "显示叠加层",
+  "Hide overlay": "隐藏叠加层",
+  "Overlay screenshot": "叠加层截图",
+  "Find file": "定位文件",
+  "Click-through": "穿透模式",
+  "Interactive": "可交互",
+  "Chat": "聊天",
+  "Chat log": "聊天记录",
+  "No chat messages": "没有聊天消息",
+  "NA": "北美",
+  "EU": "欧洲",
+  "KR": "韩国",
+  "CN": "中国大陆",
+  "Americas": "美洲",
+  "Europe": "欧洲",
+  "Asia": "亚洲",
+  "China": "中国",
+  "Unidentified AI": "未识别的敌方阵容",
+  "Terran": "人类",
+  "Zerg": "异虫",
+  "Protoss": "星灵",
+  "History · replay file unavailable": "历史记录 · 录像文件缺失",
+  "History · verified replay copy": "历史记录 · 已核实录像副本",
+  "No matching games": "没有符合条件的对局",
+  "Loading replays…": "正在加载录像库…",
+  "Partially identified": "部分识别",
+  "No verified mutators": "没有已核实的因子",
+  "Seed reconstruction": "种子复算",
+  "Replay indices": "录像编号",
+  "Score summary": "结算记录",
+  "Verified": "已核全",
+  "Screenshot": "实战截图",
+  "Saved history": "历史记录",
+  "Not recorded": "未录",
+  "Needs review": "待核对",
+  "additional copies": "份附加副本",
+  "<1 s": "不足 1 秒",
+
+  // Statistics page (v35 alignment)
+  "Maps": "地图",
+  "Map": "地图",
+  "Allied commanders": "盟友指挥官",
+  "My commanders": "我的指挥官",
+  "Difficulty and regions": "难度与地区",
+  "Unit stats": "单位统计",
+  "Amon stats": "埃蒙统计",
+  "Full analysis": "完整分析",
+  "Dump data": "导出数据",
+  "Normal games": "普通对局",
+  "Mutations": "突变",
+  "Wins only": "仅胜局",
+  "Multi-box games": "多开对局",
+  "Levels 1–14": "等级 1–14",
+  "Levels 15+": "等级 15+",
+  "All folders": "所有文件夹",
+  "Length, date, ally…": "时长、日期、盟友…",
+  "Game length (minutes)": "对局时长（分钟）",
+  "Minimum": "最短",
+  "Maximum": "最长",
+  "Replay date": "录像日期",
+  "From": "从",
+  "To": "至",
+  "Filter by ally player name": "按盟友名称筛选",
+  "Win rate": "胜率",
+  "Winrate": "胜率",
+  "Win%": "胜率",
+  "Average": "平均",
+  "Fastest": "最快",
+  "Share": "占比",
+  "Bonus": "奖励",
+  "Wins": "胜局",
+  "Losses": "败局",
+  "Record": "战绩",
+  "Fastest run": "最快胜局",
+  "No winning replay": "没有获胜录像",
+  "Commander": "指挥官",
+  "Allied commander": "盟友指挥官",
+  "Freq": "使用率",
+  "Frequency": "使用率",
+  "APM": "操作/分",
+  "Median APM": "每分钟操作数中位数",
+  "Kills": "击杀数",
+  "Kills%": "击杀占比",
+  "Mastery popularity": "精通使用率",
+  "Prestige popularity": "威望使用率",
+  "Prestige popularity note": "威望使用率仅统计引入威望系统后的对局。",
+  "Ally freq note": "* 已按你选择指挥官的情况校正盟友指挥官的使用率。",
+  "Ascension level": "升格等级",
+  "Prestiges unlocked": "已解锁威望",
+  "Maxed commanders": "满级指挥官",
+  "Main": "自己",
+  "Ally": "盟友",
+  "Unit": "单位",
+  "Created": "生产数",
+  "Lost": "损失数",
+  "Lost%": "损失率",
+  "K/D": "击损比",
+  "Name": "名称",
+  "Total": "合计",
+  "Search for units": "搜索单位",
+  "Mind control note": "* 被精神控制的单位造成的击杀计入施法者。",
+  "Run": "开始",
+  "Pause": "暂停",
+  "Continue full analysis at start": "启动时继续完整分析",
+  "Full analysis desc": "完整分析可获取更准确的对局时长和每分钟操作数，还能查看玩家和单位击杀、奖励目标等统计。分析可能耗时较长，期间电脑响应可能变慢。",
+  "Include Brutal+ games": "包括残酷+对局",
+  "Select a commander": "请在左侧选择一位指挥官",
+
+  // Weeklies page
+  "Search weekly names": "搜索每周突变名称",
+  "Completed": "通关难度",
+  "Incomplete": "未完成",
+  "Weekly Completed": "已完成",
+  "Completed": "已完成",
+  "Incomplete": "未完成",
+  "Mutation": "突变名称",
+  "Mutators": "突变因子",
+  "Search weeklies": "搜索周常名称、别名、地图或突变因子…",
+  "Weeklies completed": "已完成每周突变",
+  "Highest completed": "最高完成难度",
+  "Actions": "操作",
+  "W": "胜",
+  "L": "负",
+  "None": "无",
+  "Overlay": "叠加层",
+  "File": "文件",
+  "No matching weekly mutations": "没有符合条件的每周突变",
+
+  // Players page
+  "Search for players": "搜索玩家或备注",
+  "With notes only": "仅看有备注",
+  "You": "本人",
+  "Last played": "最近对局",
+  "#1 Com": "最常用指挥官",
+  "Player note": "玩家备注",
+  "Add note…": "添加备注…",
+  "No matching players": "没有符合条件的玩家",
+  "Saved": "已保存",
+
+  // Settings page
+  "General": "常规",
+  "Language": "语言",
+  "Hotkeys": "热键",
+  "Colors": "颜色",
+  "Charts": "图表",
+  "Folders": "文件夹",
+  "Reset": "重置",
+  "Apply": "应用",
+  "Settings apply immediately.": "设置即时生效。",
+  "Start with Windows": "随 Windows 启动",
+  "Start minimized": "启动时最小化",
+  "Minimize to tray": "最小化到托盘",
+  "Enable logging": "启用日志",
+  "Dark theme": "深色主题",
+  "Auto-fill kill data": "自动补全击杀数据",
+  "No replay file; kill data unavailable": "无本地录像文件，无法统计击杀数",
+  "Both players had 0 kills; no kill share": "本局双方击杀数均为 0，无击杀占比",
+  "Analyzing replay to fill kill data…": "正在后台解析录像以补全击杀数据…",
+  "Not yet fully analyzed (select or enable auto-fill)": "尚未完成完整解析（选中该局或开启自动补全即可获取）",
+  "Duration": "自动隐藏时长",
+  "Monitor": "显示器",
+  "Overlay opacity": "叠加层面板不透明度",
+  "Overlay size": "叠加层大小",
+  "Auto": "自动",
+  "Overlay width": "叠加层宽度",
+  "Right offset": "右侧偏移",
+  "Top offset": "顶部偏移",
+  "Overlay transitions": "浮窗过渡动画",
+  "Always on": "总是开启",
+  "Follow Windows setting": "跟随 Windows 设置",
+  "Off": "关闭",
+  "Show session stats": "显示本次会话统计",
+  "Show player winrates and notes": "显示玩家胜率和备注",
+  "Fast expand hints": "快速扩张提示",
+  "Show mutator descriptions": "显示突变因子详细说明",
+  "Don't show overlay on-screen": "隐藏屏幕叠加层",
+  "Overlay interaction": "开启鼠标穿透（不拦截游戏内点击）",
+  "Click-through hint": "开启穿透时，鼠标操作直接透传给下层游戏窗口；需要滚动查看单位表时可切换为可交互。",
+  "Show charts": "显示折线图",
+  "Army value": "部队价值",
+  "Supply used": "已用人口",
+  "Kill count": "击杀数",
+  "Collection rate": "资源采集速率",
+  "Minerals banked": "晶体矿存量",
+  "Vespene banked": "高能瓦斯存量",
+  "Resources banked": "资源存量",
+  "Show / Hide": "显示／隐藏",
+  "Show": "显示",
+  "Hide": "隐藏",
+  "Show newer replay": "显示较新的录像",
+  "Show older replay": "显示较早的录像",
+  "Show player info": "显示玩家信息",
+  "Press shortcut": "请按快捷键…",
+  "Not set": "未设置",
+  "Clear": "清除",
+  "Player 1 color": "玩家 1（自己）",
+  "Player 2 color": "玩家 2（盟友）",
+  "Amon color": "埃蒙",
+  "Mastery color": "精通",
+  "Reset colors": "恢复默认配色",
+  "Account folder": "账号文件夹",
+  "Screenshot folder": "截图文件夹",
+  "Copy": "复制",
+  "Parse replay": "解析录像",
+  "Create desktop shortcut": "创建桌面快捷方式",
+  "Capture overlay PNG": "截取叠加层透明 PNG",
+  "Screenshot hint": "保留透明背景截取当前叠加层画面，不会出现空白窗口。",
+  "Data directory": "数据目录",
+
+  // Links page
+  "Reset keyboard": "重置热键",
+  "Reset overlay": "重置叠加层",
+  "Debug window": "诊断日志",
+  "Project homepage": "项目主页",
+  "Co-op subreddit": "合作任务 Reddit 社区",
+  "Co-op forums": "合作任务论坛",
+  "Co-op discord": "合作任务 Discord",
+  "Upstream project": "上游项目",
+  "About": "关于与署名",
+  "Maintenance": "维护与诊断",
+  "Close": "关闭",
+  "Refresh": "刷新",
+  "Chat log": "聊天记录",
+  "No chat messages": "本局录像中没有聊天记录",
+  "Forked from Maguro's SCO": "基于 Maguro 的 SCO",
+  "English": "英语",
+  "unit_s": "秒",
+  "unit_px": "像素",
+  "*has left the game*": "*已离开游戏*",
+  "Hotkey recorder hint": "点击快捷键框后按下组合键即可立即生效；按退格/删除键清除，按 Esc 取消。",
+};
+
+const ZH_STATUS_TO_EN = {
+  "种子复算": "Seed reconstruction",
+  "待核对": "Needs review",
+  "结算记录": "Score summary",
+  "录像编号": "Replay indices",
+  "已核全": "Verified",
+  "实战截图": "Screenshot",
+  "部分识别": "Partially identified",
+  "未录": "Not recorded",
+  "历史记录": "Saved history",
+};
+
+export class I18n {
+  constructor() {
+    this.lang = "zh";
+    this.maps = {};
+    this.mutators = {};
+    this.aliases = {};
+    this.terms = {};
+    this.termsLower = {};
+    this.weekly = {};
+    this.weeklyAliases = {};
+    this.catalog = {};
+    this.iconMap = {};
+    this.iconMapLower = {};
+    this.iconFallback = "_placeholder.png";
+  }
+
+  async load() {
+    const [gn, terms, weekly, cat, iconSpec] = await Promise.all([
+      fetch("assets/layouts/game_names.json").then((r) => r.json()).catch(() => ({})),
+      fetch("assets/layouts/zh_game_terms.json").then((r) => r.json()).catch(() => ({})),
+      fetch("assets/layouts/weekly_names.json").then((r) => r.json()).catch(() => ({})),
+      fetch("assets/layouts/catalog.json").then((r) => r.json()).catch(() => ([])),
+      fetch("assets/layouts/mutator_icons.json").then((r) => r.json()).catch(() => ({})),
+    ]);
+    this.maps = gn.maps || {};
+    this.mutators = gn.mutators || {};
+    this.aliases = gn.aliases || {};
+    this.terms = terms || {};
+    this.termsLower = {};
+    for (const [k, v] of Object.entries(this.terms)) {
+      this.termsLower[String(k).trim().toLowerCase()] = v;
+    }
+    this.weekly = (weekly && weekly.titles) || {};
+    this.weeklyAliases = (weekly && (weekly.aliases || weekly.search_aliases)) || {};
+    for (const item of cat || []) {
+      if (item && item.id) this.catalog[item.id] = item;
+    }
+    this.iconFallback = (iconSpec && iconSpec.fallback) || "_placeholder.png";
+    this.iconMap = (iconSpec && iconSpec.icons) || {};
+    this.iconMapLower = {};
+    for (const [k, v] of Object.entries(this.iconMap)) {
+      this.iconMapLower[String(k).trim().toLowerCase()] = v;
+    }
+  }
+
+  setLang(code) {
+    this.lang = String(code || "zh").toLowerCase().startsWith("zh") ? "zh" : "en";
+    document.documentElement.lang = this.lang === "zh" ? "zh-CN" : "en";
+  }
+
+  tr(key) {
+    if (this.lang === "zh") return UI_ZH[key] || key;
+    if (key === "Search placeholder") return "Map, mutator, weekly, player or commander";
+    if (key === "Overlay interaction") return "Click-through mode (pass clicks to underlying game)";
+    if (key === "Click-through hint") return "When click-through is enabled, mouse input passes straight through to the game below; switch to interactive to scroll unit tables.";
+    if (key === "Screenshot hint") return "Captures the live WebView2 overlay surface via CDP with true per-pixel RGBA alpha transparency.";
+    if (key === "Prestige popularity note") return "Prestige popularity is measured only after the patch introduced them.";
+    if (key === "Ally freq note") return "* Frequency has been corrected for your commander preferences.";
+    if (key === "Mind control note") return "* Kills from mind-controlled units are counted towards casters.";
+    if (key === "Full analysis desc") return "Run full analysis to get more accurate game lengths and APM, and see additional statistics related to player and unit kills, bonus objectives and other.";
+    if (key === "Weekly Completed") return "Completed";
+    if (key === "Search weeklies") return "Search mutation name, alias, map, or mutator…";
+    if (key === "Highest completed") return "Completed";
+    if (key === "unit_s") return "s";
+    if (key === "unit_px") return "px";
+    if (key === "Hotkey recorder hint") return "Click any shortcut box and press a key combination to apply immediately; Backspace/Delete clears, Esc cancels.";
+    if (key === "No chat messages") return "No chat messages recorded in this replay.";
+    if (key === "Player 1 color") return "Player 1";
+    if (key === "Player 2 color") return "Player 2";
+    if (key === "Amon color") return "Amon";
+    if (key === "Mastery color") return "Mastery";
+    return key;
+  }
+
+  mapName(en) {
+    if (!en) return "—";
+    return this.lang === "zh" ? (this.maps[en] || en) : en;
+  }
+
+  term(en) {
+    if (!en) return "";
+    if (this.lang !== "zh") return en;
+    const trimmed = String(en).trim();
+    return this.terms[trimmed] || this.termsLower[trimmed.toLowerCase()] || en;
+  }
+
+  mutatorName(id) {
+    if (!id) return "";
+    if (this.lang !== "zh") return id;
+    const canonical = this.aliases[id] || id;
+    return this.mutators[canonical] || id;
+  }
+
+  mutatorIconFilename(id) {
+    const raw = String(id || "").trim();
+    if (!raw) return this.iconFallback;
+    if (this.iconMap[raw]) return this.iconMap[raw];
+    const canon = this.aliases[raw];
+    if (canon && this.iconMap[canon]) return this.iconMap[canon];
+    const ci = this.iconMapLower[raw.toLowerCase()];
+    if (ci) return ci;
+    return this.iconFallback;
+  }
+
+  mutatorIconUrl(id) {
+    return `assets/Mutator%20Icons/${encodeURIComponent(this.mutatorIconFilename(id))}`;
+  }
+
+  mutatorFallbackIconUrl() {
+    return `assets/Mutator%20Icons/${encodeURIComponent(this.iconFallback)}`;
+  }
+
+  mutatorDesc(id) {
+    const canonical = this.aliases[id] || id;
+    const item = this.catalog[id] || this.catalog[canonical];
+    if (!item) return "";
+    return this.lang === "zh" ? (item.description_zh || item.description_en || "") : (item.description_en || "");
+  }
+
+  weeklyTitle(en) {
+    if (!en) return "";
+    return this.lang === "zh" ? (this.weekly[en] || en) : en;
+  }
+
+  weeklySearchTokens(en) {
+    const parts = [en, this.weekly[en] || ""];
+    const al = this.weeklyAliases[en];
+    if (Array.isArray(al)) parts.push(...al);
+    return parts.filter(Boolean).join(" ").toLowerCase();
+  }
+
+  difficultyText(raw) {
+    if (!raw) return "—";
+    if (this.lang !== "zh") return raw;
+    return String(raw)
+      .split("/")
+      .map((part) => {
+        const p = part.trim();
+        const m = /^(?:Brutal|B)\+\s*([1-6]?)$/i.exec(p);
+        if (m) return m[1] ? `残酷+ ${m[1]}` : "残酷+";
+        return UI_ZH[p] || p;
+      })
+      .join("/");
+  }
+
+  difficultyLabel(game) {
+    const lvl = game.plus_level;
+    if (lvl === null) return this.tr("Brutal+");
+    if (lvl > 0) return this.lang === "zh" ? `残酷+ ${lvl}` : `Brutal+ ${lvl}`;
+    return this.difficultyText(game.ext_difficulty || "");
+  }
+
+  enemyLabel(game) {
+    const raw = typeof game === "string" ? game : (game.comp || game.enemy_race || "");
+    if (!raw) return "—";
+    if (this.lang !== "zh") return raw;
+    const norm = { "人类": "Terran", "异虫": "Zerg", "星灵": "Protoss", "未识别的 AI": "Unidentified AI" }[raw] || raw;
+    if (UI_ZH[norm]) return UI_ZH[norm];
+    return this.terms[norm.trim()] || this.termsLower[norm.trim().toLowerCase()] || raw;
+  }
+
+  factorStatusLabel(zhStatus) {
+    if (!zhStatus) return "";
+    return this.lang === "zh" ? zhStatus : (ZH_STATUS_TO_EN[zhStatus] || zhStatus);
+  }
+
+  shownText(shown, total) {
+    return this.lang === "zh" ? `已显示 ${shown} / ${total} 局` : `${shown} of ${total} shown`;
+  }
+
+  killsText(val) {
+    const num = val == null ? "—" : Number(val).toLocaleString("en-US");
+    return this.lang === "zh" ? `${num} 击杀` : `${num} kills`;
+  }
+
+  formatDuration(seconds) {
+    if (seconds == null || seconds === 999999) return "—";
+    if (seconds > 0 && seconds < 1) return this.tr("<1 s");
+    const total = Math.max(0, Math.floor(seconds));
+    const hrs = Math.floor(total / 3600);
+    const mins = Math.floor((total % 3600) / 60);
+    const secs = total % 60;
+    const pad = (n) => (n < 10 ? "0" + n : String(n));
+    return hrs > 0 ? `${hrs}:${pad(mins)}:${pad(secs)}` : `${mins}:${pad(secs)}`;
+  }
+
+  formatAgo(enAgo) {
+    if (!enAgo || this.lang !== "zh") return enAgo || "";
+    const units = {
+      year: "年", years: "年",
+      day: "天", days: "天",
+      hour: "小时", hours: "小时",
+      minute: "分钟", minutes: "分钟",
+      second: "秒", seconds: "秒",
+    };
+    const m = [];
+    String(enAgo).replace(/(\d+)\s+(years?|days?|hours?|minutes?|seconds?)/g, (_, n, u) => {
+      m.push(n + (units[u] || u));
+    });
+    return m.length ? `${m.join("")}前` : enAgo;
+  }
+}

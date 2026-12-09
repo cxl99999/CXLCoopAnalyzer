@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <title>CXL Coop Analyzer</title>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" type="text/css" href="main.css">
+    <link rel="stylesheet" type="text/css" href="custom.css">
+</head>
+
+<body>
+    <div id="bgdiv">
+        <div id="ibgdiv"></div>
+    </div>
+    <div id="analysis-panel" class="no-series">
+        <div id="charts">
+            <div class="chart-flex" id="armyChart"><div class="chart"><canvas></canvas></div></div>
+            <div class="chart-flex" id="supplyChart"><div class="chart"><canvas></canvas></div></div>
+            <div class="chart-flex" id="killedChart"><div class="chart"><canvas></canvas></div></div>
+            <div class="chart-flex" id="miningChart"><div class="chart"><canvas></canvas></div></div>
+            <div class="chart-flex" id="mineralsChart"><div class="chart"><canvas></canvas></div></div>
+            <div class="chart-flex" id="vespeneChart"><div class="chart"><canvas></canvas></div></div>
+            <div class="chart-flex" id="resourcesChart"><div class="chart"><canvas></canvas></div></div>
+        </div>
+    </div>
+    <section id="stats" aria-live="polite">
+        <div id="topstats">
+            <div id="nodata" data-copy="empty"></div>
+            <div id="summary">
+                <div class="headline"><strong id="result"></strong><span id="duration"></span><span id="brutal"></span></div>
+                <div id="weekly-title"></div>
+                <div id="morestats"><span id="map"></span><span id="bonus"></span><span id="record" data-copy="record"></span></div>
+                <div id="archive-summary" data-copy="archiveSummary"></div>
+                <div id="killbar">
+                    <div id="killbar1"><img id="killbar1img" alt=""></div>
+                    <div id="killbar2"><img id="killbar2img" alt=""></div>
+                    <span id="percent1"></span><span id="percent2"></span>
+                </div>
+                <div class="names">
+                    <div><b id="name1"></b><span id="com1"></span><small id="apm1"></small></div>
+                    <div><b id="name2"></b><span id="com2"></span><small id="apm2"></small></div>
+                </div>
+            </div>
+        </div>
+        <div id="card-body">
+            <div id="mutators"></div>
+            <div id="mutatorinfo">
+                <div id="mut0"><img src="">
+                    <p></p>
+                </div>
+                <div id="mut1"><img src="">
+                    <p></p>
+                </div>
+                <div id="mut2"><img src="">
+                    <p></p>
+                </div>
+                <div id="mut3"><img src="">
+                    <p></p>
+                </div>
+                <div id="mut4"><img src="">
+                    <p></p>
+                </div>
+                <div id="mut5"><img src="">
+                    <p></p>
+                </div>
+                <div id="mut6"><img src="">
+                    <p></p>
+                </div>
+                <div id="mut7"><img src="">
+                    <p></p>
+                </div>
+                <div id="mut8"><img src="">
+                    <p></p>
+                </div>
+                <div id="mut9"><img src="">
+                    <p></p>
+                </div>
+                <div id="mut10"><img src="">
+                    <p></p>
+                </div>
+                <div id="mut11"><img src="">
+                    <p></p>
+                </div>
+                <div id="mut12"><img src="">
+                    <p></p>
+                </div>
+            </div>
+            <section class="commstats" id="commstats1">
+                <header><i></i><strong id="CMname1"></strong><span id="CMtalent1" class="prestige"></span></header>
+                <div id="CMicons1" class="icons"></div>
+                <div id="CMunits1" class="units"></div>
+                <div id="CMmastery1" class="mastery"></div>
+            </section>
+            <section class="commstats" id="commstats2">
+                <header><i></i><strong id="CMname2"></strong><span id="CMtalent2" class="prestige"></span></header>
+                <div id="CMicons2" class="icons"></div>
+                <div id="CMunits2" class="units"></div>
+                <div id="CMmastery2" class="mastery"></div>
+            </section>
+            <section class="commstats" id="amon">
+                <header><i></i><strong id="CMname3"></strong><span id="comp"></span></header>
+                <div id="CMunits3" class="units"></div>
+            </section>
+        </div>
+    </section>
+    <div id="otherstats">
+        <div id="rng"></div>
+        <div id="session"></div>
+        <div id="loader"></div>
+    </div>
+    <div id="playerstats"></div>
+
+</body>
+<script src="chart.min.js"></script>
+<script src="charts.js"></script>
+<script src="main.js"></script>
+<script src="custom.js"></script>
+
+</html>
