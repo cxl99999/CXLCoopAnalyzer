@@ -219,6 +219,8 @@ export const UI_ZH = {
   "Show session stats": "显示本次会话统计",
   "Show player winrates and notes": "显示玩家胜率和备注",
   "Fast expand hints": "快速扩张提示",
+  "Hide masteries on overlay": "在叠加层隐藏精通",
+  "When on, the overlay does not show either player's mastery points": "开启后叠加层不显示双方的精通点数",
   "Show mutator descriptions": "显示突变因子详细说明",
   "Don't show overlay on-screen": "隐藏屏幕叠加层",
   "Overlay interaction": "开启鼠标穿透（不拦截游戏内点击）",

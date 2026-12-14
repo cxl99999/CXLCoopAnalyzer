@@ -50,6 +50,7 @@ pub struct OverlayState {
     pub duration: Mutex<u32>,
     pub force_hide_overlay: Mutex<bool>,
     pub show_mutator_details: Mutex<bool>,
+    pub hide_overlay_masteries: Mutex<bool>,
     pub show_player_winrates: Mutex<bool>,
     pub overlay_transitions: Mutex<String>,
     pub screenshot_folder: Mutex<PathBuf>,
@@ -113,6 +114,7 @@ impl OverlayState {
             duration: Mutex::new(60),
             force_hide_overlay: Mutex::new(false),
             show_mutator_details: Mutex::new(false),
+            hide_overlay_masteries: Mutex::new(false),
             show_player_winrates: Mutex::new(true),
             overlay_transitions: Mutex::new("always".to_string()),
             screenshot_folder: Mutex::new(ss_dir),
@@ -194,6 +196,9 @@ impl OverlayState {
         if let Some(fh) = s.get("force_hide_overlay").and_then(|v| v.as_bool()) {
             *self.force_hide_overlay.lock().unwrap() = fh;
         }
+        if let Some(hide) = s.get("hide_overlay_masteries").and_then(|v| v.as_bool()) {
+            *self.hide_overlay_masteries.lock().unwrap() = hide;
+        }
         if let Some(smd) = s.get("show_mutator_details").and_then(|v| v.as_bool()) {
             *self.show_mutator_details.lock().unwrap() = smd;
         }
@@ -267,6 +272,7 @@ impl OverlayState {
             "language": self.language.lock().unwrap().clone(),
             "opacity": *self.opacity.lock().unwrap(),
             "clickThrough": *self.click_through.lock().unwrap(),
+            "hideOverlayMasteries": *self.hide_overlay_masteries.lock().unwrap(),
             "showMutatorDetails": *self.show_mutator_details.lock().unwrap(),
             "workHeightRatio": work_ratio,
             "overlayScaleAuto": scale_auto,
@@ -1720,7 +1726,7 @@ fn setup_tray(app: &AppHandle, state: Arc<OverlayState>, sidecar_mgr: Arc<sideca
 
     let mut tray_builder = TrayIconBuilder::with_id("cxl_coop_tray")
         .menu(&menu)
-        .tooltip("CXL Coop Analyzer · 2026.12.09.3");
+        .tooltip("CXL Coop Analyzer · 2026.12.14");
     if let Some(icon) = app.default_window_icon() {
         tray_builder = tray_builder.icon(icon.clone());
     }

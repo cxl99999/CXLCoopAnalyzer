@@ -267,6 +267,12 @@
 
       window.cxlUpdateConfig = function (init) {
         if (!init) return;
+        // Restore visibility before the existing language and scale passes fit the lines.
+        if (init.hideOverlayMasteries != null) {
+          for (const id of ['CMmastery1', 'CMmastery2']) {
+            document.getElementById(id).hidden = init.hideOverlayMasteries;
+          }
+        }
         const merged = Object.assign({}, init, { game_names: loadedGameNames });
         if (typeof initColorsDuration === 'function') {
           initColorsDuration(merged);

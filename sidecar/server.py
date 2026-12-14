@@ -136,6 +136,7 @@ SAFE_SETTINGS_KEYS = {
     "show_player_winrates",
     "fast_expand",
     "show_mutator_details",
+    "hide_overlay_masteries",
     "force_hide_overlay",
     "overlay_transitions",
     "color_player1",
@@ -189,6 +190,7 @@ DEFAULT_SETTINGS = {
     "show_player_winrates": True,
     "fast_expand": False,
     "show_mutator_details": False,
+    "hide_overlay_masteries": False,
     "force_hide_overlay": False,
     "overlay_transitions": "always",
     "color_player1": "#00BB00",
@@ -288,7 +290,7 @@ def bootstrap_data_dir(data_dir: Path, allow_import: bool = True) -> dict:
                         raise RuntimeError(f"Backup SHA-256 verification failed for {rel}")
                     total_bytes += src.stat().st_size
                 info = {
-                    "version": "2026.12.09.3",
+                    "version": "2026.12.14",
                     "backed_up": True,
                     "backup_dir": str(bk_dir),
                     "timestamp": ts,
@@ -300,7 +302,7 @@ def bootstrap_data_dir(data_dir: Path, allow_import: bool = True) -> dict:
             else:
                 data_dir.mkdir(parents=True, exist_ok=True)
                 info = {
-                    "version": "2026.12.09.3",
+                    "version": "2026.12.14",
                     "backed_up": False,
                     "reason": "fresh_install",
                     "timestamp": time.strftime("%Y%m%d_%H%M%S", time.localtime()),
@@ -312,7 +314,7 @@ def bootstrap_data_dir(data_dir: Path, allow_import: bool = True) -> dict:
         else:
             data_dir.mkdir(parents=True, exist_ok=True)
             info = {
-                "version": "2026.12.09.3",
+                "version": "2026.12.14",
                 "backed_up": False,
                 "reason": "fresh_install",
                 "timestamp": time.strftime("%Y%m%d_%H%M%S", time.localtime()),

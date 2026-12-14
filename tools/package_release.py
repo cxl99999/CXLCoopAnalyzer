@@ -316,9 +316,9 @@ def scan_privacy(release_dir: Path, forbidden_terms: list[str]) -> dict:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--build-dir", type=Path, required=True)
-    ap.add_argument("--out-dir", type=Path, required=True, help="Release folder, e.g. .../release_2026.12.09.3")
+    ap.add_argument("--out-dir", type=Path, required=True, help="Release folder, e.g. .../release_2026.12.14")
     ap.add_argument("--zip-path", type=Path, default=None, help="Release zip path (defaults to <out-dir>.zip)")
-    ap.add_argument("--version", default="2026.12.09.3")
+    ap.add_argument("--version", default="2026.12.14")
     ap.add_argument("--ref-seed", type=Path, default=None, help="Optional reference seed_factors.py to verify SHA-256")
     ap.add_argument("--forbid", action="append", default=[], help="Forbidden privacy substring to scan for")
     ap.add_argument("--forbid-file", type=Path, default=None, help="Optional file with one forbidden substring per line")
@@ -382,7 +382,7 @@ def main():
         "release_zip_entries": zip_entries,
         "exe_bytes": exe_dst.stat().st_size,
         "exe_sha256": sha256_file(exe_dst),
-        "source_url": "https://github.com/cxl99999/CXLCoopAnalyzer",
+        "source_url": f"https://github.com/cxl99999/CXLCoopAnalyzer/tree/v{args.version}",
         "total_files": file_count,
         "total_bytes": total_bytes,
         "pyc_count": len(pyc_files),

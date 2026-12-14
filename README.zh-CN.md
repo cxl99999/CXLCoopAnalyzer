@@ -4,7 +4,7 @@
 
 星际争霸 II 合作任务录像分析与游戏内结算叠加层工具。基于 Maguro 的 SCO v2.48，采用 GPL-3.0 协议开源；残酷+ 随机种子复算算法由 bbx 提供。
 
-当前版本：**2026.12.09.3**
+当前版本：**2026.12.14**
 
 ## 快速开始
 
@@ -29,6 +29,10 @@
 
 ## 更新说明
 
+### 2026.12.14
+
+- 「设置 → 叠加层」新增「在叠加层隐藏精通」，默认关闭。开启后，当前叠加层立即隐藏双方的精通名称和点数，截图也同步生效。重启后保留选择，对局详情和统计页照常显示精通。
+
 ### 2026.12.09.3
 
 - **不再生成空文件夹 `%LOCALAPPDATA%\com.cxlcoop.analyzer`**：窗口的网页数据统一放在 `%LOCALAPPDATA%\CXLCoopAnalyzer\webview2`。旧版留下的这个空文件夹可以直接删除。
@@ -41,7 +45,7 @@
 
 ## 协议与致谢
 
-- 采用 **GNU General Public License v3.0** 协议（见 `LICENSE`）。完整源码：https://github.com/cxl99999/CXLCoopAnalyzer ，本版本对应 tag `v2026.12.09.3`。
+- 采用 **GNU General Public License v3.0** 协议（见 `LICENSE`）。完整源码：https://github.com/cxl99999/CXLCoopAnalyzer ，本版本对应 tag `v2026.12.14`。
 - 基于 **Maguro 的 StarCraft II Coop Overlay (SCO) v2.48**：https://github.com/FluffyMaguro/SC2_Coop_Overlay
 - 残酷+ 录像随机种子复算算法由 **bbx** 提供。
 - 第三方组件声明见 `THIRD_PARTY_NOTICES.txt`。

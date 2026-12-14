@@ -4,7 +4,7 @@
 
 StarCraft II Co-op Missions replay analyzer and in-game post-match overlay. Forked from Maguro's SCO v2.48 (GPL-3.0); the Brutal+ seed reconstruction algorithm is provided by bbx.
 
-Current version: **2026.12.09.3**
+Current version: **2026.12.14**
 
 ## Quick Start
 
@@ -24,6 +24,10 @@ Current version: **2026.12.09.3**
 
 ## Changelog
 
+### 2026.12.14
+
+- **Hide masteries on overlay** is available under **Settings → Overlay**. Turn it on to hide both players' mastery names and points in the live overlay and its screenshots. The setting is off by default and persists across restarts. Game details and statistics still show masteries.
+
 ### 2026.12.09.3
 
 - **No more empty `%LOCALAPPDATA%\com.cxlcoop.analyzer` folder**: all WebView2 data lives in `%LOCALAPPDATA%\CXLCoopAnalyzer\webview2`. The empty folder left by earlier versions can be deleted.
@@ -36,7 +40,7 @@ Current version: **2026.12.09.3**
 
 ## License & Credits
 
-- Licensed under the **GNU General Public License v3.0** (see `LICENSE`). Complete corresponding source code: https://github.com/cxl99999/CXLCoopAnalyzer (tag `v2026.12.09.3` for this release).
+- Licensed under the **GNU General Public License v3.0** (see `LICENSE`). Complete corresponding source code: https://github.com/cxl99999/CXLCoopAnalyzer (tag `v2026.12.14` for this release).
 - Forked from **Maguro's StarCraft II Coop Overlay (SCO) v2.48**: https://github.com/FluffyMaguro/SC2_Coop_Overlay
 - Brutal+ replay seed reconstruction algorithm provided by **bbx**.
 - Full third-party notices in `THIRD_PARTY_NOTICES.txt`.

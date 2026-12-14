@@ -1,6 +1,6 @@
 [package]
 name = "cxl-coop-analyzer-wv2"
-version = "2026.12.9"
+version = "2026.12.14"
 description = "CXL Coop Analyzer"
 authors = ["CXL Coop Analyzer Contributors (Forked from FluffyMaguro's SCO)"]
 license = "GPL-3.0-only"
