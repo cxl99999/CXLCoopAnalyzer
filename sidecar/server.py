@@ -7,14 +7,17 @@ first-launch backup of any existing v35 data) and never modifies user replay fol
 import argparse
 import base64
 from collections import deque
+from itertools import islice
 import ctypes
 from ctypes import wintypes
 import faulthandler
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path
 import pickle
+import re
 import shutil
 import stat
 import subprocess
@@ -22,8 +25,7 @@ import sys
 import threading
 import time
 import traceback
-import urllib.error
-import urllib.request
+import urllib.parse
 
 # Preserve real stdout exclusively for NDJSON IPC; redirect print() to stderr
 # so upstream MLogging / s2protocol prints never corrupt IPC framing.
@@ -290,7 +292,7 @@ def bootstrap_data_dir(data_dir: Path, allow_import: bool = True) -> dict:
                         raise RuntimeError(f"Backup SHA-256 verification failed for {rel}")
                     total_bytes += src.stat().st_size
                 info = {
-                    "version": "2026.12.14",
+                    "version": "2026.12.19.2",
                     "backed_up": True,
                     "backup_dir": str(bk_dir),
                     "timestamp": ts,
@@ -302,7 +304,7 @@ def bootstrap_data_dir(data_dir: Path, allow_import: bool = True) -> dict:
             else:
                 data_dir.mkdir(parents=True, exist_ok=True)
                 info = {
-                    "version": "2026.12.14",
+                    "version": "2026.12.19.2",
                     "backed_up": False,
                     "reason": "fresh_install",
                     "timestamp": time.strftime("%Y%m%d_%H%M%S", time.localtime()),
@@ -314,7 +316,7 @@ def bootstrap_data_dir(data_dir: Path, allow_import: bool = True) -> dict:
         else:
             data_dir.mkdir(parents=True, exist_ok=True)
             info = {
-                "version": "2026.12.14",
+                "version": "2026.12.19.2",
                 "backed_up": False,
                 "reason": "fresh_install",
                 "timestamp": time.strftime("%Y%m%d_%H%M%S", time.localtime()),
@@ -343,6 +345,42 @@ def bootstrap_data_dir(data_dir: Path, allow_import: bool = True) -> dict:
     return info
 
 
+def backup_ally_cache(data_dir: Path) -> None:
+    """Verify the original caches before any writer can persist player metrics."""
+    marker = data_dir / ".ally_metrics_v1.json"
+    if marker.is_file():
+        return
+    sources = [data_dir / name for name in (
+        "cache_overall_stats", "cache_overall_stats_history", "cache_replay_factor_evidence.json"
+    ) if (data_dir / name).is_file()]
+    manifest = {}
+    if sources:
+        stamp = time.strftime("%Y%m%d_%H%M%S")
+        backup = data_dir.with_name(f"{data_dir.name}.ally_backup_{stamp}_{os.getpid()}")
+        backup.mkdir()
+        for src in sources:
+            dest = backup / src.name
+            digest = _sha256_file(src)
+            shutil.copy2(src, dest)
+            if digest != _sha256_file(dest) or digest != _sha256_file(src):
+                raise OSError(f"Ally cache backup verification failed: {src.name}")
+            manifest[src.name] = digest
+    pending = marker.with_suffix(".tmp")
+    pending.write_text(json.dumps({"backup": backup.name if sources else None, "sha256": manifest}), encoding="utf-8")
+    os.replace(pending, marker)
+
+
+def sc2_game_url() -> str | None:
+    if os.environ.get("CXL_ISOLATED_TEST") != "1":
+        return "http://127.0.0.1:6119/game"
+    # No implicit access to the real game client during isolated runs.
+    url = os.environ.get("CXL_SC2_CLIENT_API", "").rstrip("/")
+    match = re.fullmatch(r"http://127\.0\.0\.1:(\d{1,5})", url)
+    if match and 0 < int(match[1]) < 65536 and int(match[1]) != 6119:
+        return url + "/game"
+    return None
+
+
 class ReplayMonitor:
     """Real-time SC2 Accounts replay watcher + read-only localhost:6119 game-state watcher.
 
@@ -356,12 +394,17 @@ class ReplayMonitor:
         self.lock = threading.Lock()
         self.watch_dir: str = ""
         self.seen_files: set[str] = set()
+        self._attempts: dict[str, tuple[tuple, int]] = {}
+        self._offline: dict[str, tuple] = {}
         self.detected_count: int = 0
         self.last_detected_file: str = ""
         self.last_detected_time: float = 0.0
         self.started: bool = False
-        self.sc2_api_enabled: bool = os.environ.get("CXL_WV2_DISABLE_SC2_API", "0") != "1"
-        self.in_match: bool = False
+        self.game_url = sc2_game_url()
+        self.sc2_api_enabled: bool = bool(self.game_url) and os.environ.get("CXL_WV2_DISABLE_SC2_API", "0") != "1"
+        # Do not dispatch a background parse before the first client poll.
+        self.in_match: bool = self.sc2_api_enabled
+        self.startup_files = {}
         self._watch_thread: threading.Thread | None = None
         self._game_thread: threading.Thread | None = None
 
@@ -370,43 +413,19 @@ class ReplayMonitor:
             return True
         return self.in_match
 
-    def _scan_replays(self, folder: str) -> set[str]:
-        found = set()
-        if not folder or not os.path.isdir(folder):
-            return found
-        try:
-            for root, _dirs, files in os.walk(folder):
-                for fname in files:
-                    if fname.lower().endswith(".sc2replay"):
-                        found.add(os.path.normpath(os.path.join(root, fname)))
-        except OSError:
-            pass
-        return found
-
-    def _wait_file_stable(self, file_path: str, timeout_s: float = 2.5) -> bool:
-        deadline = time.monotonic() + timeout_s
-        prev = None
-        while time.monotonic() < deadline and not self.stop_event.is_set():
-            try:
-                st = os.stat(file_path)
-                cur = (st.st_size, st.st_mtime_ns)
-                if cur[0] > 0 and cur == prev:
-                    return True
-                prev = cur
-            except OSError:
-                prev = None
-            time.sleep(0.15)
-        try:
-            return os.path.isfile(file_path) and os.path.getsize(file_path) > 0
-        except OSError:
-            return False
-
     def set_watch_dir(self, folder: str) -> dict:
+        from sco_brutal_plus.replay_files import file_stamp, replay_entries
         norm = os.path.normpath(folder) if folder else ""
-        with self.lock:
-            self.watch_dir = norm
-            self.seen_files = self._scan_replays(norm)
-            seen_n = len(self.seen_files)
+        with self.engine.lock:
+            with self.lock:
+                self.watch_dir = norm
+                self.startup_files = {path: file_stamp(info) for path, info in replay_entries(norm)}
+                self.seen_files = set(self.startup_files)
+                self._attempts.clear()
+                self._offline.clear()
+                seen_n = len(self.seen_files)
+            if self.started:
+                self.engine.backfill.replace_folder(norm)
         return self.status() | {"baseline_files": seen_n}
 
     def start(self, initial_dir: str) -> None:
@@ -417,7 +436,10 @@ class ReplayMonitor:
             env_watch = os.environ.get("CXL_WV2_WATCH_DIR", "").strip()
             target = os.path.normpath(env_watch) if env_watch else (os.path.normpath(initial_dir) if initial_dir else "")
             self.watch_dir = target
-            self.seen_files = self._scan_replays(target)
+            # A single snapshot separates offline imports from the live watcher.
+            from sco_brutal_plus.replay_files import file_stamp, replay_entries
+            self.startup_files = {path: file_stamp(info) for path, info in replay_entries(target)}
+            self.seen_files = set(self.startup_files)
 
         self._watch_thread = threading.Thread(
             target=self._watch_loop, name="replay-dir-monitor", daemon=True
@@ -458,107 +480,202 @@ class ReplayMonitor:
         except (TypeError, ValueError):
             return 2.0
 
+    LIVE_WINDOW_SECONDS = 120
+    MAX_FILE_ATTEMPTS = 4
+
     def _watch_loop(self) -> None:
         while not self.stop_event.is_set():
             with self.lock:
                 folder = self.watch_dir
-            if folder and os.path.isdir(folder):
-                current = self._scan_replays(folder)
-                with self.lock:
-                    # Only compare if folder didn't switch mid-scan
-                    if folder != self.watch_dir:
-                        continue
-                    new_files = sorted(current - self.seen_files)
-                    if new_files:
-                        self.seen_files.update(new_files)
-                for file_path in new_files:
-                    if self.stop_event.is_set():
-                        return
-                    if not self._wait_file_stable(file_path):
-                        continue
-                    try:
-                        payload = self.engine.ingest_new_replay(file_path)
-                        if payload is not None:
-                            with self.lock:
-                                self.detected_count += 1
-                                self.last_detected_file = file_path
-                                self.last_detected_time = time.time()
-                            send_json(payload)
-                    except Exception:
-                        sys.stderr.write(f"[ReplayMonitor] error processing {file_path}:\n{traceback.format_exc()}\n")
-                        sys.stderr.flush()
+            if folder:
+                self._poll_files(folder)
             self.stop_event.wait(self._poll_interval())
 
-    def _sc2_api_loop(self) -> None:
-        """Read-only poll of SC2 client's local HTTP API (http://127.0.0.1:6119/game).
+    def _poll_files(self, folder: str) -> None:
+        from sco_brutal_plus.replay_files import file_stamp, replay_entries
+        files = [(path, file_stamp(info)) for path, info in replay_entries(folder)]
+        with self.lock:
+            if folder != self.watch_dir:
+                return
+            pending = []
+            for path, stamp in files:
+                if path in self.seen_files or self._offline.get(path) == stamp:
+                    continue
+                previous, count = self._attempts.get(path, (None, 0))
+                if previous != stamp:
+                    count = 0
+                if count < self.MAX_FILE_ATTEMPTS:
+                    pending.append((path, stamp, count))
 
-        Follows upstream SCO MainFunctions.check_for_new_game: detects live co-op match start
-        and emits ally winrate + notes overlay notification when show_player_winrates is enabled.
-        """
-        self.stop_event.wait(3.0)
-        last_game_time = None
-        last_notified_replay_count = -1
+        # One shared stability interval, even for a large batch copied by a sync client.
+        if not pending or self.stop_event.wait(0.15):
+            return
+        detected_at = time.time()
+        for path, stamp, count in sorted(pending, key=lambda item: item[1][1], reverse=True):
+            if self.stop_event.is_set() or folder != self.watch_dir:
+                return
+            payload = False
+            offline = False
+            try:
+                if stamp[0] and file_stamp(os.stat(path)) == stamp:
+                    offline = detected_at - stamp[1] / 1e9 > self.LIVE_WINDOW_SECONDS
+                    if offline:
+                        payload = self.engine.backfill.enqueue_old_file(folder, path, stamp)
+                        if not payload:
+                            # The worker may still own an older stamp for this path.
+                            # Poll again after it drains, without spending a parse retry.
+                            continue
+                    else:
+                        payload = self.engine.ingest_new_replay(path)
+            except Exception as exc:
+                self.engine._append_log(f"Replay monitor attempt {count + 1} failed: {type(exc).__name__}")
+            with self.lock:
+                if folder != self.watch_dir:
+                    return
+                if not payload:
+                    # Re-arm even an exhausted retry budget when the writer changes the file.
+                    self._attempts[path] = (stamp, count + 1)
+                    continue
+                self._attempts.pop(path, None)
+                if offline:
+                    self._offline[path] = stamp
+                    continue
+                self.seen_files.add(path)
+                if isinstance(payload, dict):
+                    self.detected_count += 1
+                    self.last_detected_file = path
+                    self.last_detected_time = time.time()
+            if isinstance(payload, dict):
+                send_json(payload)
+
+    def _set_in_match(self, active: bool) -> None:
+        if self.in_match != active:
+            self.in_match = active
+            with self.engine.backfill.cond:
+                self.engine.backfill.cond.notify_all()
+
+    CLIENT_POLL_SECONDS = 1.0
+    IDLE_CONFIRMATIONS = 3
+    IDLE_SECONDS = 5.0
+
+    def _read_client(self, path: str) -> dict:
+        # Windows loopback can take >2 s to report connection refused. Keep
+        # reads short once connected: an unresponsive client may be loading.
+        port = urllib.parse.urlsplit(self.game_url).port
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=3.0)
+        try:
+            conn.connect()
+            conn.sock.settimeout(1.0)
+            conn.request("GET", path)
+            with conn.getresponse() as response:
+                if response.status != 200:
+                    raise ValueError("Unexpected client API status")
+                data = json.load(response)
+                if not isinstance(data, dict):
+                    raise ValueError("Invalid client API response")
+                return data
+        finally:
+            conn.close()
+
+    def _sc2_sample(self, watching_replay: bool):
+        """Only /ui distinguishes a live match from a stale /game in the lobby."""
+        try:
+            screens = self._read_client("/ui").get("activeScreens")
+        except ConnectionRefusedError:
+            return "idle", None
+        if not isinstance(screens, list) or not all(isinstance(s, str) for s in screens):
+            raise ValueError("Invalid activeScreens")
+        loading = any("ScreenLoading" in screen for screen in screens)
+        if screens and not loading:
+            return "idle", None
+
+        try:
+            game = self._read_client("/game")
+        except (http.client.HTTPException, OSError, ValueError):
+            # A missing auxiliary reply is not evidence that playback ended.
+            # A fresh loading screen still takes precedence.
+            if watching_replay and not loading:
+                return "replay", None
+            return ("loading" if loading else "playing"), None
+        if game.get("isReplay") is True:
+            return "replay", None
+        return ("loading" if loading else "playing"), game
+
+    def _sc2_api_loop(self) -> None:
+        """Debounce background work separately from immediate popup eligibility."""
+        idle_since = 0.0
+        idle_samples = 0
+        roster = last_time = None
+        notified = False
+        watching_replay = False
         while not self.stop_event.is_set():
             try:
-                req = urllib.request.Request("http://127.0.0.1:6119/game", method="GET")
-                with urllib.request.urlopen(req, timeout=1.0) as resp:
-                    raw = resp.read().decode("utf-8", errors="replace")
-                data = json.loads(raw)
-                players = data.get("players") or []
-                is_live_coop = (
-                    len(players) > 2
-                    and not data.get("isReplay", True)
-                    and not all(p.get("type") == "user" for p in players)
-                )
-                display_time = data.get("displayTime", 0) or 0
-                self.in_match = bool(is_live_coop and display_time > 0)
-                if not is_live_coop:
-                    self.stop_event.wait(2.0)
-                    continue
-                if last_game_time is None or display_time == 0 or display_time == last_game_time:
-                    last_game_time = display_time
-                    self.stop_event.wait(1.5)
-                    continue
-                last_game_time = display_time
+                state, game = self._sc2_sample(watching_replay)
+                watching_replay = state == "replay"
+                if state == "idle":
+                    if not idle_samples:
+                        idle_since = time.monotonic()
+                    idle_samples += 1
+                    if (idle_samples >= self.IDLE_CONFIRMATIONS
+                            and time.monotonic() - idle_since >= self.IDLE_SECONDS):
+                        self._set_in_match(False)
+                else:
+                    idle_samples = 0
+                    self._set_in_match(state != "replay")
 
+                # Stop considering old /game data immediately, including on
+                # ScreenUserProfile and the loading screen shown on exit.
+                if state != "playing":
+                    roster = last_time = None
+                    continue
+                if not game or game.get("isReplay") is not False:
+                    continue
+
+                players = game.get("players") or []
+                if len(players) <= 2 or all(p.get("type") == "user" for p in players):
+                    continue
+                # Ignore ordering and result changes (especially early exits).
+                current = frozenset((p.get("id"), p.get("name"), p.get("type")) for p in players)
+                clock = float(game.get("displayTime") or 0)
+                if current != roster or last_time is None or clock < last_time:
+                    roster, last_time = current, clock
+                    notified = False
+                    continue
+                advanced = clock > last_time and clock > 0
+                last_time = clock
+                if notified or not advanced:
+                    continue
                 if not self.engine.settings.get("show_player_winrates", True):
-                    self.stop_event.wait(2.0)
+                    self.engine._no_ally_summary("not_started")
                     continue
-
-                with self.lock:
-                    cur_count = len(self.seen_files)
-                    recent_replay = (time.time() - self.last_detected_time) < 15.0
-                if recent_replay or cur_count == last_notified_replay_count:
-                    self.stop_event.wait(1.5)
-                    continue
-                last_notified_replay_count = cur_count
-
-                ally_payload = self.engine.build_live_ally_winrates(players)
-                if ally_payload:
-                    send_json({"event": "player_winrates", "data": ally_payload})
-            except (urllib.error.URLError, TimeoutError, ConnectionError, OSError, ValueError):
-                # SC2 client not running or closing — quiet backoff
-                self.in_match = False
-                self.stop_event.wait(2.5)
-                continue
-            except Exception:
-                self.in_match = False
-                self.stop_event.wait(3.0)
-                continue
-            self.stop_event.wait(1.5)
+                payload = self.engine.build_live_ally_winrates(players)
+                if payload:
+                    send_json({"event": "player_winrates", "data": payload})
+                    notified = True
+            except (http.client.HTTPException, OSError, ValueError, TypeError, AttributeError):
+                # Neither a timeout nor a malformed reply confirms a lobby or
+                # starts a new match. Preserve pause state and notification.
+                idle_samples = 0
+            except Exception as exc:
+                idle_samples = 0
+                self.engine._append_log(f"Client poll failed: {type(exc).__name__}")
+            finally:
+                self.stop_event.wait(self.CLIENT_POLL_SECONDS)
 
 
 class BackfillCoordinator:
-    """Single low-priority worker process that backfills missing kill data (newest first),
+    """Single low-priority worker for offline imports and missing kill data / ally metrics (newest first),
     supports instant priority preemption when a user selects a game, pauses while SC2 is in match,
     saves cache atomically every N replays, and exits cleanly with zero residue."""
 
     SAVE_BATCH_SIZE = 5
+    SCAN_BATCH_SIZE = 32
 
     def __init__(self, engine: "SidecarEngine"):
         self.engine = engine
         self.cond = threading.Condition()
         self.stop_flag = False
+        self.full_slot = False
         self.enabled = True
         self.priority_queue: deque[str] = deque()
         self.bg_queue: deque[str] = deque()
@@ -574,9 +691,82 @@ class BackfillCoordinator:
         self._unsaved_changes = 0
         self._started_at = 0.0
         self._elapsed_s = 0.0
+        self.scan_queue = deque()
+        self.scan_total = 0
+        self.generation = 0
+        self.selected_root = None
+        self.pending_imports = []
+        self.startup_queue = deque()
+        self.startup_total = self.startup_done = self.startup_added = 0
+        self.startup_failed = 0
+        self.startup_retries = 0
+
+    def enqueue_old_file(self, folder: str, path: str, stamp: tuple) -> bool:
+        """Let the offline worker inspect late syncs without producing a live result."""
+        with self.engine.lock, self.cond:
+            if self.stop_flag or folder != self.engine.monitor.watch_dir:
+                return False
+            # Never disturb the prefix currently being inspected by the worker.
+            if (path in self.engine.monitor._offline
+                    and any(queued == path for queued, _ in self.scan_queue)):
+                return False
+            self.scan_queue.append((path, stamp))
+            self.scan_total += 1
+            self.cond.notify_all()
+            return True
+
+    def _offline_files(self):
+        """Exclude known paths and unchanged non-co-op files without opening replay bodies."""
+        from sco_brutal_plus.database import normalized
+        store = self.engine.store
+        from sco_brutal_plus.replay_files import file_status
+        current = {normalized(r.file): r.date for r in self.engine.analysis.ReplayDataAll}
+        paths = {r.hash: r.file for r in self.engine.analysis.ReplayDataAll}
+        for path, stamp in self.engine.monitor.startup_files.items():
+            key = normalized(path)
+            cached = store.hash_cache.get(key)
+            if cached and cached[0] == stamp:
+                if cached[1] in store.skip_hashes or store.rejected_files.get(key) == cached:
+                    continue
+                old_path = paths.get(cached[1])
+                if old_path and (normalized(old_path) == key or file_status(old_path) != "missing"):
+                    continue
+            elif not cached and current.get(key) == time.strftime(
+                    "%Y:%m:%d:%H:%M:%S", time.localtime(stamp[1] / 1e9)):
+                continue
+            yield path, stamp
+
+    def _reset_scan_locked(self):
+        self.generation += 1
+        self.startup_queue.clear()
+        self.startup_total = self.startup_done = self.startup_added = 0
+        self.startup_failed = self.startup_retries = 0
+        self.scan_queue = deque(sorted(self._offline_files(), key=lambda item: item[1][1], reverse=True))
+        self.scan_total = len(self.scan_queue)
+        self.engine.monitor.startup_files.clear()
+
+    def replace_folder(self, folder):
+        # Caller holds engine.lock. In-flight worker replies carry the old generation.
+        from sco_brutal_plus.database import normalized
+        if self._unsaved_changes:
+            self._flush_cache()
+        self.selected_root = normalized(folder).rstrip(os.sep) + os.sep if folder else ""
+        analysis = self.engine.analysis
+        self.engine._project_folder(folder, analysis.ReplayDataAll + getattr(analysis, "_inactive_replays", []))
+        with self.cond:
+            self._reset_scan_locked()
+            self.priority_queue.clear()
+            self.bg_queue.clear()
+            self.queued_hashes.clear()
+            self.attempted_hashes.clear()
+            self.total_count = self.done_count = 0
+            self._populate_bg_queue_locked()
+            self.cond.notify_all()
+            self._emit_progress(self._status_locked())
 
     def start_initial(self) -> None:
         with self.cond:
+            self._reset_scan_locked()
             self.enabled = bool(self.engine.settings.get("auto_backfill_kills", True))
             self._populate_bg_queue_locked()
             if self._thread is None:
@@ -585,7 +775,7 @@ class BackfillCoordinator:
             self.cond.notify_all()
 
     def set_enabled(self, enabled: bool) -> dict:
-        with self.cond:
+        with self.engine.lock, self.cond:
             self.enabled = bool(enabled)
             if self.enabled:
                 self._populate_bg_queue_locked()
@@ -597,8 +787,13 @@ class BackfillCoordinator:
     def prioritize(self, replay_hash: str) -> bool:
         if not replay_hash:
             return False
+        target = self.engine._resolve_backfill_target(replay_hash)
+        if not target:
+            return False
         with self.cond:
-            if not self.engine._needs_kill_backfill(replay_hash):
+            # Manual selection can still fill missing kills when auto-fill is off.
+            # Do not start metrics-only work on every selection in that mode.
+            if not self.enabled and not self.engine._record_missing_kills(target[2]):
                 return False
             self.attempted_hashes.discard(replay_hash)
             if replay_hash in self.priority_queue:
@@ -704,13 +899,22 @@ class BackfillCoordinator:
             self._flush_cache()
 
     def _flush_cache(self) -> None:
-        try:
-            with self.engine.lock:
-                if self.engine.analysis is not None:
-                    self.engine.analysis.save_cache()
-            self._unsaved_changes = 0
-        except Exception:
-            pass
+        with self.engine.lock:
+            if not self._unsaved_changes:
+                return
+            try:
+                self.engine._refresh_ally_index(refresh_accounts=bool(self.pending_imports))
+                self.engine.analysis.save_cache()
+                self._unsaved_changes = 0
+            except Exception as exc:
+                self.engine._append_log(f"Backfill save error: {type(exc).__name__}")
+            if self.pending_imports:
+                try:
+                    self.engine._publish_offline_batch(self.pending_imports)
+                except Exception as exc:
+                    self.engine._append_log(f"Offline batch notification failed: {type(exc).__name__}")
+                else:
+                    self.pending_imports.clear()
 
     def _status_locked(self) -> dict:
         bg_rem = len(self.bg_queue) if self.enabled else 0
@@ -719,6 +923,14 @@ class BackfillCoordinator:
             "enabled": self.enabled,
             "running": self.running,
             "paused_in_match": self.paused_in_match,
+            "startup_scanning": bool(self.scan_queue),
+            "scan_total": self.scan_total,
+            "scan_done": self.scan_total - len(self.scan_queue),
+            "startup_total": self.startup_total,
+            "startup_done": self.startup_done,
+            "startup_remaining": self.startup_total - self.startup_done,
+            "startup_added": self.startup_added,
+            "startup_failed": self.startup_failed,
             "done": self.done_count,
             "total": self.total_count,
             "remaining": rem,
@@ -733,16 +945,126 @@ class BackfillCoordinator:
     def _emit_progress(self, st: dict) -> None:
         send_json({"event": "backfill_progress", **st})
 
+    def _request(self, request):
+        proc = self._ensure_worker()
+        if not proc:
+            raise OSError("Backfill worker unavailable")
+        try:
+            proc.stdin.write(json.dumps(request) + "\n")
+            proc.stdin.flush()
+            return json.loads(proc.stdout.readline())
+        except (OSError, ValueError):
+            self._shutdown_worker()
+            raise
+
+    def _scan_batch(self, generation, entries):
+        from sco_brutal_plus.database import normalized
+        response = self._request({"cmd": "inspect", "entries": list(entries.items())})
+        with self.engine.lock:
+            if generation != self.generation:
+                return
+            store = self.engine.store
+            accepted = []
+            rebound = False
+            failures = len(entries) - len(response["found"])
+            for path, digest, coop in response["found"]:
+                key = normalized(path)
+                entry = (entries[path], digest)
+                store.hash_cache[key] = entry
+                store.rejected_files.pop(key, None)
+                if coop is None or "[MM]" in path:
+                    store.rejected_files[key] = entry
+                    failures += 1
+                elif coop:
+                    if self.engine._rebind_missing_file(path, digest):
+                        rebound = True
+                    elif digest not in self.engine.analysis.parsed_replays:
+                        accepted.append((path, digest))
+                else:
+                    store.skip_hashes.add(digest)
+            with self.cond:
+                for _ in entries:
+                    self.scan_queue.popleft()
+                self.startup_queue.extend(accepted)
+                self.startup_total += len(accepted)
+                self.startup_failed += failures
+                finished = not self.scan_queue
+            if finished or accepted or failures:
+                store.save_manifest()
+            if rebound or (finished and not accepted):
+                self._flush_cache()
+            self._emit_progress(self.status())
+
+    def _import_one(self, generation, path, digest):
+        from sco_brutal_plus.database import normalized
+        from sco_brutal_plus.replay_files import file_stamp
+        with self.engine.lock:
+            if generation != self.generation:
+                return
+            handles = sorted(self.engine.analysis.main_handles)
+            claimed = self.engine._claim_new_replay(digest)
+        try:
+            response = self._request({"cmd": "analyze", "file": path, "handles": handles}) if claimed else None
+            with self.engine.lock:
+                if generation != self.generation:
+                    return
+                added = False
+                if claimed:
+                    store = self.engine.store
+                    key = normalized(path)
+                    stamp, _ = store.hash_cache[key]
+                    if response.get("ok") and response.get("hash") == digest:
+                        record = pickle.loads(base64.b64decode(response["record_b64"]))
+                        added = self.engine._commit_offline_replay(record)
+                    if added:
+                        self.pending_imports.append(record)
+                        self._unsaved_changes += 1
+                    elif response.get("error") != "file_missing":
+                        # A changed or temporarily inaccessible file gets another chance.
+                        try:
+                            if file_stamp(os.stat(path)) == stamp:
+                                store.rejected_files[key] = (stamp, digest)
+                                store.save_manifest()
+                        except OSError:
+                            pass
+                with self.cond:
+                    self.startup_queue.popleft()
+                    self.startup_done += 1
+                    self.startup_added += int(added)
+                    self.startup_failed += int(claimed and not added)
+                    finished = not self.startup_queue
+                if self._unsaved_changes >= self.SAVE_BATCH_SIZE or finished:
+                    self._flush_cache()
+                self._emit_progress(self.status())
+        finally:
+            if claimed:
+                self.engine._release_new_replay(digest)
+
+    def reserve_full_analysis(self, generation: int) -> bool:
+        """Share the dispatcher, giving imports and explicit selections priority between files."""
+        with self.cond:
+            while not self.stop_flag and not self.engine.full_analysis_stop.is_set() and generation == self.generation:
+                if not (self.running or self.priority_queue or self.scan_queue or self.startup_queue
+                        or self.engine.monitor.is_in_match()):
+                    self.full_slot = True
+                    return True
+                self.cond.wait(timeout=0.5)
+            return False
+
     def _run_loop(self) -> None:
         while True:
             with self.cond:
                 while not self.stop_flag:
+                    if self.full_slot:
+                        self.cond.wait()
+                        continue
                     has_prio = bool(self.priority_queue)
-                    has_bg = self.enabled and bool(self.bg_queue)
-                    if has_prio or has_bg:
+                    has_bg = self.enabled and bool(self.bg_queue) and not getattr(self.engine, "full_analysis_running", False)
+                    if has_prio or has_bg or self.scan_queue or self.startup_queue:
                         break
                     was_running = self.running
                     self.running = False
+                    self.cond.notify_all()
                     self.paused_in_match = False
                     if self._started_at > 0 and was_running:
                         self._elapsed_s = time.monotonic() - self._started_at
@@ -760,9 +1082,9 @@ class BackfillCoordinator:
                 if self.stop_flag:
                     break
 
-                # Pause background work while SC2 is actively in a live match (priority clicks still allowed or wait? prompt says pause while SC2 in match!)
+                # Let an in-flight unit finish. Do not dispatch more work during loading or play.
                 in_match = self.engine.monitor.is_in_match()
-                if in_match and not self.priority_queue:
+                if in_match:
                     if not self.paused_in_match:
                         self.paused_in_match = True
                         self.running = False
@@ -779,8 +1101,15 @@ class BackfillCoordinator:
 
                 self.paused_in_match = False
                 is_prio = bool(self.priority_queue)
-                rhash = self.priority_queue.popleft() if is_prio else self.bg_queue.popleft()
-                self.queued_hashes.discard(rhash)
+                generation = self.generation
+                # Drain each newest-first batch before inspecting older files.
+                candidate = self.startup_queue[0] if not is_prio and self.startup_queue else None
+                entries = (dict(islice(self.scan_queue, self.SCAN_BATCH_SIZE))
+                           if not candidate and not is_prio else {})
+                offline = bool(candidate or entries)
+                if not offline:
+                    rhash = self.priority_queue.popleft() if is_prio else self.bg_queue.popleft()
+                    self.queued_hashes.discard(rhash)
                 if not self.running:
                     self.running = True
                     if self._started_at == 0.0:
@@ -792,6 +1121,35 @@ class BackfillCoordinator:
             if st_start is not None:
                 self._emit_progress(st_start)
 
+            if offline:
+                try:
+                    if candidate:
+                        self._import_one(generation, *candidate)
+                    else:
+                        self._scan_batch(generation, entries)
+                    self.startup_retries = 0
+                except Exception as exc:
+                    # One bad file or a crashed worker must not starve normal backfill.
+                    self.engine._append_log(f"Offline import error: {type(exc).__name__}")
+                    with self.cond:
+                        if generation != self.generation:
+                            continue
+                        if isinstance(exc, (OSError, ValueError)) and self.startup_retries < 2:
+                            self.startup_retries += 1
+                            self.cond.wait(timeout=1.0)
+                            continue
+                        self.startup_retries = 0
+                        if candidate and self.startup_queue:
+                            self.startup_queue.popleft()
+                            self.startup_done += 1
+                            self.startup_failed += 1
+                        elif entries:
+                            for _ in entries:
+                                self.scan_queue.popleft()
+                            self.startup_failed += len(entries)
+                    self._emit_progress(self.status())
+                continue
+
             # Resolve file path & handles
             info = self.engine._resolve_backfill_target(rhash)
             if not info:
@@ -802,10 +1160,13 @@ class BackfillCoordinator:
                 self._emit_progress(st)
                 continue
 
-            fp, handles = info
-            proc = self._ensure_worker()
-            if proc is None or proc.stdin is None or proc.stdout is None:
+            fp, handles, original = info
+            try:
+                resp = self._request({"cmd": "analyze", "file": fp, "handles": sorted(handles)})
+            except (OSError, ValueError):
                 with self.cond:
+                    if generation != self.generation:
+                        continue
                     if is_prio:
                         self.priority_queue.appendleft(rhash)
                     else:
@@ -815,33 +1176,32 @@ class BackfillCoordinator:
                 time.sleep(1.0)
                 continue
 
-            try:
-                proc.stdin.write(json.dumps({"cmd": "analyze", "file": fp, "handles": sorted(handles)}) + "\n")
-                proc.stdin.flush()
-                raw_resp = proc.stdout.readline()
-                if not raw_resp:
-                    self._shutdown_worker()
-                    continue
-                resp = json.loads(raw_resp)
-            except Exception:
-                self._shutdown_worker()
-                continue
-
             with self.cond:
+                if generation != self.generation:
+                    continue
                 self.attempted_hashes.add(rhash)
 
             if resp.get("ok") and resp.get("record_b64"):
                 try:
                     formatted = pickle.loads(base64.b64decode(resp["record_b64"]))
-                    updated_row = self.engine._commit_formatted_record(formatted, expected_hash=rhash)
-                    if updated_row is not None:
-                        self._unsaved_changes += 1
-                        send_json({
-                            "event": "game_updated",
-                            "hash": updated_row["hash"],
-                            "prev_hash": rhash,
-                            "replay": updated_row,
-                        })
+                    with self.engine.lock:
+                        if generation != self.generation:
+                            continue
+                        if self.engine._record_missing_kills(original):
+                            updated_row = self.engine._commit_formatted_record(formatted, expected_hash=rhash)
+                            changed = updated_row is not None
+                        else:
+                            updated_row = None
+                            changed = self.engine._merge_performance(original, formatted)
+                        if changed:
+                            self._unsaved_changes += 1
+                        if updated_row is not None:
+                            send_json({
+                                "event": "game_updated",
+                                "hash": updated_row["hash"],
+                                "prev_hash": rhash,
+                                "replay": updated_row,
+                            })
                         if self._unsaved_changes >= self.SAVE_BATCH_SIZE:
                             self._flush_cache()
                 except Exception:
@@ -871,7 +1231,10 @@ class SidecarEngine:
         self.weekly_signatures = {}
         self.weekly_titles_zh = {}
         self.session_games = {"Victory": 0, "Defeat": 0}
+        self._incoming_hashes = set()
+        self.ally_index = None
         self.last_ally_playerdata = None
+        self.last_ally_reason = "not_started"
         self.full_analysis_running = False
         self.full_analysis_stop = threading.Event()
         self.full_analysis_status_text = ""
@@ -887,6 +1250,8 @@ class SidecarEngine:
         self.backfill = BackfillCoordinator(self)
 
     def _append_log(self, line: str) -> None:
+        if not getattr(self, "settings", {}).get("enable_logging", True):
+            return
         try:
             with (self.data_dir / "Logs.txt").open("a", encoding="utf-8") as f:
                 f.write(f"SIDECAR pid={os.getpid()} {line}\n")
@@ -899,7 +1264,7 @@ class SidecarEngine:
 
         data_dir = self.data_dir
         MLogging.Logger.file_path = str(data_dir / "sidecar_sco.log")
-        MLogging.Logger.LOGGING = bool(self.settings.get("enable_logging", True))
+        self._sync_logging()
 
         def _true_path(name: str) -> str:
             rel = Path(name)
@@ -936,6 +1301,36 @@ class SidecarEngine:
             except Exception:
                 self.weekly_titles_zh = {}
 
+    def _sync_logging(self):
+        from SCOFunctions import MLogging
+        MLogging.Logger.LOGGING = bool(self.settings.get("enable_logging", True))
+
+    def _read_settings(self, path: Path) -> dict:
+        self._settings_readonly = False
+        try:
+            try:
+                raw = path.read_bytes()
+            except FileNotFoundError:
+                return {}
+            try:
+                loaded = json.loads(raw.decode("utf-8-sig"))
+                if not isinstance(loaded, dict):
+                    raise ValueError("Expected a settings object")
+                return loaded
+            except (ValueError, RecursionError) as exc:
+                # Preserve the exact bytes before allowing any defaults to be saved.
+                stamp = time.strftime("%Y%m%d_%H%M%S")
+                backup = path.with_name(f"{path.name}.corrupt_{stamp}_{time.time_ns()}")
+                with backup.open("xb") as stream:
+                    stream.write(raw)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                self._append_log(f"Invalid Settings.json ({type(exc).__name__}), preserved as {backup.name}")
+        except OSError as exc:
+            self._settings_readonly = True
+            self._append_log(f"Settings.json read or backup failed ({type(exc).__name__}), writes disabled")
+        return {}
+
     def _load_settings(self) -> dict:
         settings_path = self.data_dir / "Settings.json"
         cfg = dict(DEFAULT_SETTINGS)
@@ -944,37 +1339,32 @@ class SidecarEngine:
         cfg["player_notes"] = {}
         cfg["screenshot_folder"] = str(default_desktop_dir())
         extra = {}
-        try:
-            if settings_path.is_file():
-                loaded = json.loads(settings_path.read_text(encoding="utf-8"))
-                if isinstance(loaded, dict):
-                    for k, v in loaded.items():
-                        if k in SAFE_SETTINGS_KEYS:
-                            if k == "charts" and isinstance(v, dict):
-                                cfg["charts"].update(v)
-                            elif k == "twitchbot" and isinstance(v, dict):
-                                tb = dict(DEFAULT_TWITCHBOT_CONFIG)
-                                tb.update(v)
-                                cfg["twitchbot"] = tb
-                            elif k == "player_notes" and isinstance(v, dict):
-                                cfg["player_notes"] = {
-                                    str(nk): str(nv)
-                                    for nk, nv in v.items()
-                                    if nk and isinstance(nv, str)
-                                }
-                            elif k.startswith("hotkey_") and v == "":
-                                cfg[k] = None
-                            else:
-                                cfg[k] = v
-                        else:
-                            # Preserve unknown/legacy v35 Qt keys untouched on disk
-                            extra[k] = v
-                    # Fallback font scale conversion if ui_font_percent was absent in older Settings.json
-                    if "ui_font_percent" not in loaded and isinstance(loaded.get("font_scale"), (int, float)):
-                        pct = int(round(float(loaded["font_scale"]) * 100))
-                        cfg["ui_font_percent"] = max(80, min(150, pct))
-        except Exception:
-            pass
+        loaded = self._read_settings(settings_path)
+        for k, v in loaded.items():
+            if k in SAFE_SETTINGS_KEYS:
+                if k == "charts" and isinstance(v, dict):
+                    cfg["charts"].update(v)
+                elif k == "twitchbot" and isinstance(v, dict):
+                    tb = dict(DEFAULT_TWITCHBOT_CONFIG)
+                    tb.update(v)
+                    cfg["twitchbot"] = tb
+                elif k == "player_notes" and isinstance(v, dict):
+                    cfg["player_notes"] = {
+                        str(nk): str(nv)
+                        for nk, nv in v.items()
+                        if nk and isinstance(nv, str)
+                    }
+                elif k.startswith("hotkey_") and v == "":
+                    cfg[k] = None
+                else:
+                    cfg[k] = v
+            else:
+                # Preserve unknown/legacy v35 Qt keys untouched on disk
+                extra[k] = v
+        # Fallback font scale conversion if ui_font_percent was absent in older Settings.json
+        if "ui_font_percent" not in loaded and isinstance(loaded.get("font_scale"), (int, float)):
+            pct = int(round(float(loaded["font_scale"]) * 100))
+            cfg["ui_font_percent"] = max(80, min(150, pct))
         self._extra_settings = extra
         ss = cfg.get("screenshot_folder")
         if not ss or not os.path.isdir(str(ss)):
@@ -982,6 +1372,8 @@ class SidecarEngine:
         return cfg
 
     def _write_settings_locked(self) -> None:
+        if getattr(self, "_settings_readonly", False):
+            raise OSError("Cannot read or back up Settings.json. 请检查原设置文件和目录权限。")
         path = self.data_dir / "Settings.json"
         tmp = path.with_suffix(".json.tmp")
         out = dict(self._extra_settings)
@@ -991,6 +1383,9 @@ class SidecarEngine:
 
     def save_settings(self, patch: dict) -> dict:
         with self.lock:
+            # Values below are replaced, including copied nested dictionaries.
+            # A failed write must not leak a new binding into a later save.
+            previous = self.settings.copy()
             account_changed = False
             for k, v in (patch or {}).items():
                 if k in SAFE_SETTINGS_KEYS:
@@ -1012,7 +1407,12 @@ class SidecarEngine:
                         self.settings[k] = v
             if not self.settings.get("screenshot_folder"):
                 self.settings["screenshot_folder"] = str(default_desktop_dir())
-            self._write_settings_locked()
+            try:
+                self._write_settings_locked()
+            except Exception:
+                self.settings = previous
+                raise
+            self._sync_logging()
             self.fast_expand_mgr.configure(self.settings)
             self.twitch_bot.configure(self.settings)
             if "auto_backfill_kills" in (patch or {}):
@@ -1022,10 +1422,13 @@ class SidecarEngine:
                 from sco_brutal_plus import replay_library
                 new_acc = replay_library.account_folder(self.data_dir, self.settings.get("account_folder"))
                 self.monitor.set_watch_dir(str(new_acc))
+            elif self.settings.get("main_names") != previous.get("main_names") and self.analysis is not None:
+                self._refresh_ally_index(refresh_accounts=True)
             return dict(self.settings)
 
     def reset_settings(self) -> dict:
         with self.lock:
+            had_names = bool(self.settings.get("main_names"))
             preserved_notes = dict(self.settings.get("player_notes") or {})
             preserved_acc = self.settings.get("account_folder")
             cfg = dict(DEFAULT_SETTINGS)
@@ -1034,12 +1437,19 @@ class SidecarEngine:
             cfg["screenshot_folder"] = str(default_desktop_dir())
             cfg["player_notes"] = preserved_notes
             cfg["account_folder"] = preserved_acc
+            previous = self.settings
             self.settings = cfg
-            self._write_settings_locked()
+            try:
+                self._write_settings_locked()
+            except Exception:
+                self.settings = previous
+                raise
+            self._sync_logging()
             self.fast_expand_mgr.configure(self.settings)
             self.twitch_bot.configure(self.settings)
-            if "auto_backfill_kills" in (patch or {}):
-                self.backfill.set_enabled(bool(self.settings.get("auto_backfill_kills", True)))
+            self.backfill.set_enabled(bool(self.settings.get("auto_backfill_kills", True)))
+            if had_names and self.analysis is not None:
+                self._refresh_ally_index(refresh_accounts=True)
             return dict(self.settings)
 
     def _ensure_loaded(self):
@@ -1048,7 +1458,7 @@ class SidecarEngine:
                 return
             from SCOFunctions import MassReplayAnalysis as mra
             from sco_brutal_plus import replay_library
-            from sco_brutal_plus.database import ReplayDatabase, cooperative, normalized
+            from sco_brutal_plus.database import ReplayDatabase
             from sco_brutal_plus.replay_factor_index import ReplayFactorIndex
             from sco_brutal_plus.replay_factors import RETRY_NAMES
 
@@ -1070,6 +1480,7 @@ class SidecarEngine:
             analysis.full_analysis_finished = False
 
             store = ReplayDatabase(analysis, self.data_dir, mra, factor_index=self.factor_index)
+            backup_ally_cache(self.data_dir)
             current = store.read(cache_path) if cache_path.is_file() else []
             history = store.read(store.history_path) if store.history_path.is_file() else []
             store.remember(history)
@@ -1077,54 +1488,58 @@ class SidecarEngine:
             analysis._current_database = store
 
             account = replay_library.account_folder(self.data_dir, self.settings.get("account_folder"))
-            store.root = str(account)
-            prefix = normalized(account).rstrip(os.sep) + os.sep
-
-            active = [
-                r for r in current
-                if r.hash and cooperative(r)
-                and r.version == mra.REPLAY_DATA_VERSION
-                and normalized(r.file).startswith(prefix)
-            ]
-            if not active and current:
-                active = [r for r in current if r.hash and cooperative(r) and r.version == mra.REPLAY_DATA_VERSION]
-
-            self.factor_index.apply_cached(active)
-            store.load_manifest()
-            store.remember(active)
-
-            analysis.ReplayData = active
-            analysis.ReplayDataAll = list(active)
-            analysis.parsed_replays = {r.hash for r in active}
-            analysis.current_replays = {r.file for r in active}
-            analysis.full_analysis_finished = bool(active) and all(r.full_analysis for r in active)
-
-            handles = set()
-            for r in active:
-                parts = set(Path(r.file).parts)
-                for slot in (1, 2):
-                    h = r.players[slot].get("handle")
-                    if h and h in parts:
-                        handles.add(h)
-            if not handles and account.is_dir():
-                _, found_handles = mra.find_names_and_handles(str(account))
-                handles.update(found_handles)
-            analysis.main_handles = handles
-            analysis.main_names = mra.names_fallback(handles, active) if handles else set()
-            analysis.update_name_handle_dict()
-
             self.analysis = analysis
             self.store = store
+            self._project_folder(str(account), current)
             self.monitor.start(str(account))
+            if self.settings.get("full_analysis_atstart"):
+                self.control_full_analysis("start")
             self.backfill.start_initial()
 
-    def _compute_counts(self, serialized_rows: list | None = None) -> dict:
+    def _project_folder(self, folder, records):
+        """Share the startup projection with runtime changes. Keep other folders on disk."""
+        from sco_brutal_plus.database import cooperative, normalized
+        a, store = self.analysis, self.store
+        store.root = folder
+        store.files = {}
+        store.hash_cache.clear()
+        store.skip_hashes.clear()
+        store.rejected_files.clear()
+        store.load_manifest()
+        prefix = normalized(folder).rstrip(os.sep) + os.sep if folder else ""
+        active, inactive = [], []
+        for r in records:
+            if not (r.hash and cooperative(r) and r.version == store.module.REPLAY_DATA_VERSION):
+                continue
+            (active if prefix and normalized(r.file).startswith(prefix) else inactive).append(r)
+        if self.factor_index is not None:
+            self.factor_index.apply_cached(active)
+        store.remember(active)
+        a._inactive_replays = inactive
+        a.ReplayData = active
+        a.ReplayDataAll = list(active)
+        a.parsed_replays = {r.hash for r in active}
+        a.current_replays = {r.file for r in active}
+        a.full_analysis_finished = bool(active) and all(r.full_analysis for r in active)
+        a._match_stamp = None
+        a._match_by_hash = {}
+        a._match_rows = []
+        self._refresh_ally_index(refresh_accounts=True)
+
+    def _compute_counts(self, serialized_rows: list | None = None, *, records=None) -> dict:
         from SCOFunctions.SC2Dictionaries import weekly_mutations
         from sco_brutal_plus import replay_library
 
         if serialized_rows is None:
-            rows = replay_library.games_rows(self.analysis)
-            serialized_rows = [self._serialize_game_row(r) for r in rows]
+            rows = records if records is not None else replay_library.games_rows(self.analysis)
+            # Avoid loading factor details and checking every media path on each new row.
+            serialized_rows = [{
+                "archived": replay_library.is_archived(self.analysis, r),
+                "map_name": r.map_name, "result": r.result,
+                "p1": r.players[1], "p2": r.players[2],
+                "weekly_title": self.weekly_signatures.get((r.map_name, frozenset(r.mutators)), "")
+                                if r.weekly and r.mutators else "",
+            } for r in rows]
 
         local_rows = [r for r in serialized_rows if not r["archived"]]
         maps_set = {r["map_name"] for r in local_rows if r["map_name"]}
@@ -1317,6 +1732,7 @@ class SidecarEngine:
 
         return {
             "hash": record.hash,
+            "ally_info_reason": self._replay_partner(record.hash)[1],
             "file": local_file or record.file,
             "date": record.date,
             "map_name": record.map_name,
@@ -1347,42 +1763,155 @@ class SidecarEngine:
             **factors,
         }
 
-    def ingest_new_replay(self, file_path: str) -> dict | None:
-        """Incrementally parse a newly detected .SC2Replay, update dev cache, and build auto-overlay payload."""
-        self._ensure_loaded()
-        from SCOFunctions.HelperFunctions import get_hash
-        from SCOFunctions.ReplayAnalysis import parse_and_analyse_replay
+    def _claim_new_replay(self, digest):
+        with self.lock:
+            if not digest or digest in self.analysis.parsed_replays or digest in self._incoming_hashes:
+                return False
+            self._incoming_hashes.add(digest)
+            return True
+
+    def _release_new_replay(self, digest):
+        with self.lock:
+            self._incoming_hashes.discard(digest)
+
+    def _commit_offline_replay(self, formatted):
+        """Update only per-record state. Projection, counts and UI publication are batched."""
+        from sco_brutal_plus.database import cooperative
+        if not cooperative(formatted):
+            return False
+        if formatted.brutal_plus and not formatted.weekly and not formatted.extension:
+            try:
+                evidence = self.factor_index.read(formatted)
+                formatted = self.factor_index.project(formatted, evidence) or formatted
+                self.factor_index.save()
+            except Exception:
+                self._append_log("Offline import: factor evidence unavailable")
+        return self._add_current_record(formatted)
+
+    def _add_current_record(self, formatted):
         from sco_brutal_plus import replay_library
         from sco_brutal_plus.database import normalized
+        a = self.analysis
+        try:
+            replay_library.identify_new_record(a, formatted)
+        except Exception as exc:
+            self._append_log(f"Replay identity unavailable: {type(exc).__name__}")
+        self.store.remember([formatted])
+        self.store.files[normalized(formatted.file)] = (formatted.file, formatted.hash)
+        a.ReplayDataAll.append(formatted)
+        a.ReplayData.append(formatted)
+        a.current_replays.add(formatted.file)
+        a.parsed_replays.add(formatted.hash)
+        a.full_analysis_finished = formatted.full_analysis and (
+            len(a.ReplayDataAll) == 1 or a.full_analysis_finished)
+        a._match_stamp = None
+        return True
+
+    def _rebind_missing_file(self, path, digest):
+        """Reuse a moved replay only after verifying its digest and losing the original."""
+        from sco_brutal_plus.database import normalized
+        from sco_brutal_plus.replay_files import file_status
+        a = self.analysis
+        active = digest in a.parsed_replays
+        source = a.ReplayDataAll if active else getattr(a, "_inactive_replays", ())
+        old = next((r for r in source if r.hash == digest), None)
+        if (not old or normalized(old.file) == normalized(path) or file_status(old.file) != "missing"
+                or file_status(path) != "local"):
+            return False
+        moved = old._replace(file=path)
+        if active:
+            for records in (a.ReplayDataAll, a.ReplayData):
+                for i, record in enumerate(records):
+                    if record.hash == digest:
+                        records[i] = moved
+                        break
+            a.current_replays.discard(old.file)
+            a.current_replays.add(path)
+            self.store.files.pop(normalized(old.file), None)
+            self.store.files[normalized(path)] = (path, digest)
+            self.store.remember([moved])
+            a._match_stamp = None
+        else:
+            source.remove(old)
+            self._add_current_record(moved)
+        self.backfill.pending_imports.append(moved)
+        self.backfill._unsaved_changes += 1
+        if self._needs_backfill(moved):
+            with self.backfill.cond:
+                self.backfill.attempted_hashes.discard(digest)
+                self.backfill._populate_bg_queue_locked()
+                self.backfill.cond.notify_all()
+        return True
+
+    def _publish_offline_batch(self, records):
+        from sco_brutal_plus import replay_library
+        a = self.analysis
+        added = {r.hash for r in records}
+        prior = {r.hash for r in getattr(a, "_match_rows", ())} - added
+        rows = replay_library.games_rows(a)
+        counts = self._compute_counts(records=rows)
+        positions = {h: i for i, h in enumerate(
+            r.hash for r in rows if not replay_library.is_archived(a, r))}
+        groups = {g.record.hash: g for g in (replay_library.match_info(a, r) for r in records)}
+        for digest in sorted(groups, key=lambda h: positions.get(h, len(positions))):
+            group = groups[digest]
+            row = self._serialize_game_row(group.record)
+            send_json({
+                "event": "game_updated", "startup_import": True, "hash": digest,
+                "prev_hash": next((h for h in group.hashes if h in prior), None),
+                "replay": row, "counts": counts,
+                "local_index": positions.get(digest, len(positions)),
+            })
+
+    def ingest_new_replay(self, file_path: str) -> dict | bool:
+        """An event or True means handled. False leaves transient failures retryable."""
+        self._ensure_loaded()
+        from SCOFunctions.HelperFunctions import get_hash
+        generation = self.backfill.generation
+        digest = get_hash(file_path)
+        if not digest:
+            return False
+        with self.lock:
+            if generation != self.backfill.generation:
+                return False
+            if "[MM]" not in file_path and self._rebind_missing_file(file_path, digest):
+                self.backfill._flush_cache()
+                return True
+            if digest in self.analysis.parsed_replays:
+                return True
+            if not self._claim_new_replay(digest):
+                return False
+        try:
+            return self._ingest_live_replay(file_path, digest, generation)
+        finally:
+            self._release_new_replay(digest)
+
+    def _ingest_live_replay(self, file_path: str, rhash: str, generation=None) -> dict | bool:
+        from SCOFunctions.ReplayAnalysis import parse_and_analyse_replay
+        from sco_brutal_plus import replay_library
+        from sco_brutal_plus.database import cooperative
 
         with self.lock:
             handles = set(self.analysis.main_handles)
+            if generation is None:
+                generation = self.backfill.generation
 
         parsed = parse_and_analyse_replay(file_path, handles)
         if not isinstance(parsed, dict) or len(parsed) <= 1:
-            return None
-        if not parsed.get("mainCommander") and not parsed.get("allyCommander"):
-            return None
+            return False
+        if not (parsed.get("mainCommander") or parsed.get("allyCommander")):
+            return True
 
-        rhash = get_hash(file_path)
-        if rhash and isinstance(parsed.get("parser"), dict):
-            parsed["parser"]["hash"] = rhash
-            parsed["parser"]["file"] = file_path
-
-        with self.lock:
-            result_str = parsed.get("result")
-            if result_str in self.session_games:
-                self.session_games[result_str] += 1
-
-            is_fastest = False
-            parser_info = parsed.get("parser") or {}
-            if "[MM]" not in file_path and parser_info.get("isBlizzard", True):
-                try:
-                    is_fastest = bool(self.analysis.check_for_record(parsed))
-                except Exception:
-                    is_fastest = False
-
-            formatted = self.analysis.add_parsed_replay(parsed)
+        # Live summaries need only one recognised commander. The library and
+        # session counters require a valid official two-commander recording.
+        parser = parsed.get("parser")
+        formatted = None
+        if ("[MM]" not in file_path and isinstance(parser, dict) and parser.get("isBlizzard", True)
+                and parsed.get("mainCommander") and parsed.get("allyCommander")):
+            parser.update(hash=rhash, file=file_path)
+            candidate = self.analysis.format_data(parsed)
+            if candidate is not None and self.analysis.replay_entry_valid(candidate) and cooperative(candidate):
+                formatted = candidate
 
         # Decode Brutal+ factors (seed_factors.py) outside self.lock without scanning Battle.net summary dirs
         if formatted is not None and formatted.brutal_plus and not formatted.weekly and not getattr(formatted, "extension", 0):
@@ -1396,42 +1925,48 @@ class SidecarEngine:
                 pass
 
         with self.lock:
-            if formatted is not None:
-                for idx, r in enumerate(self.analysis.ReplayDataAll):
-                    if r.hash == formatted.hash:
-                        self.analysis.ReplayDataAll[idx] = formatted
-                        break
-                for idx, r in enumerate(self.analysis.ReplayData):
-                    if r.hash == formatted.hash:
-                        self.analysis.ReplayData[idx] = formatted
-                        break
-                # Register physical file in store so replay_library treats it as local immediately
-                if self.store is not None:
-                    self.store.remember([formatted])
-                    self.store.files[normalized(file_path)] = (file_path, formatted.hash)
-                    self.store.revision += 1
-                self.analysis.current_replays.add(file_path)
-                self.analysis.parsed_replays.add(formatted.hash)
-                # Ensure formatted is present in ReplayData even if watch_dir differs from account_folder
-                if not any(r.hash == formatted.hash for r in self.analysis.ReplayData):
-                    self.analysis.ReplayData.append(formatted)
-                self.analysis._match_stamp = None
+            if generation != self.backfill.generation:
+                return False
+            if formatted is None:
+                row = prev_hash = None
+                counts = self._compute_counts()
+                is_fastest = False
+            else:
+                a = self.analysis
+                prior = {r.hash for r in replay_library.games_rows(a)}
                 try:
-                    replay_library.identify_new_record(self.analysis, formatted)
+                    is_fastest = bool(a.check_for_record(parsed))
                 except Exception:
-                    pass
-                # Persist dev cache atomically (never touches v35!)
+                    is_fastest = False
+                self._add_current_record(formatted)
+                rows = replay_library.games_rows(a)
+                group = replay_library.match_info(a, formatted)
+                prev_hash = next((h for h in group.hashes if h in prior), None)
+                self._refresh_ally_index(refresh_accounts=True)
                 try:
-                    self.analysis.save_cache()
-                except Exception:
-                    pass
+                    a.save_cache()
+                except Exception as exc:
+                    self._append_log(f"Live replay cache save failed: {type(exc).__name__}")
+                row = self._serialize_game_row(group.record)
+                counts = self._compute_counts(records=rows)
+                if prev_hash:
+                    # Second local recording of an existing match: replace, never replay its result.
+                    local = [r.hash for r in rows if not replay_library.is_archived(a, r)]
+                    return {
+                        "event": "game_updated", "startup_import": True, "hash": row["hash"],
+                        "prev_hash": prev_hash, "replay": row, "counts": counts,
+                        "local_index": next((i for i, h in enumerate(local) if h == row["hash"]), len(local)),
+                    }
+                result_str = parsed.get("result")
+                if result_str in self.session_games:
+                    self.session_games[result_str] += 1
 
             # Build clean JSON-serializable overlay event (strip giant raw parser dict)
             overlay_event = {k: v for k, v in parsed.items() if k != "parser"}
             overlay_event["replaydata"] = True
             overlay_event["newReplay"] = True
             overlay_event["file"] = file_path
-            overlay_event["hash"] = formatted.hash if formatted is not None else (rhash or "")
+            overlay_event["hash"] = row["hash"] if row else rhash
             overlay_event["fastest"] = is_fastest
             if self.settings.get("show_session", True):
                 overlay_event["Victory"] = self.session_games["Victory"]
@@ -1451,11 +1986,8 @@ class SidecarEngine:
 
                 threading.Thread(target=_bg_upload, name="aom-replay-upload", daemon=True).start()
 
-            row = self._serialize_game_row(formatted) if formatted is not None else None
-            counts = self._compute_counts()
-
             return {
-                "event": "new_replay",
+                "event": "new_replay", "prev_hash": prev_hash,
                 "replay": row,
                 "overlay_event": overlay_event,
                 "counts": counts,
@@ -1464,36 +1996,66 @@ class SidecarEngine:
                 "session_games": dict(self.session_games),
             }
 
-    def build_live_ally_winrates(self, sc2_players: list) -> dict | None:
-        self._ensure_loaded()
-        from SCOFunctions.HelperFunctions import get_time_difference
+    def _refresh_ally_index(self, refresh_accounts=False):
+        from ally_summary import AllyIndex
+        a = self.analysis
+        if refresh_accounts:
+            a.refresh_local_accounts(self.store.root)
+            # A custom folder may have neither account directories nor owner paths.
+            # Use only explicitly configured names, never infer owners by frequency.
+            if not a.main_handles and not a.main_names:
+                names = self.settings.get("main_names")
+                if isinstance(names, str):
+                    names = [names]
+                if isinstance(names, list):
+                    a.main_names = {n.strip() for n in names if isinstance(n, str) and n.strip()}
+        self.ally_index = AllyIndex(a.ReplayDataAll, a.main_names, a.main_handles)
+
+    def _no_ally_summary(self, reason):
         with self.lock:
-            main_names_lower = {n.lower() for n in (self.analysis.main_names or set()) if n}
-            if not main_names_lower:
+            if reason != self.last_ally_reason and reason in {"unknown_account", "both_local", "not_coop"}:
+                self._append_log(f"[ally] skipped reason={reason}")
+            self.last_ally_reason = reason
+            self.last_ally_playerdata = None
+
+    def _ally_summary(self, name):
+        notes = self.settings.get("player_notes") or {}
+        return self.ally_index.summary(name, notes.get(name, ""))
+
+    def _replay_partner(self, digest):
+        if self.ally_index is None:
+            return None, "unavailable", ""
+        current = self.ally_index.replay_partner(digest)
+        if current is not None:
+            return current
+        # The home page has already grouped the cached rows. Never rebuild on click.
+        group = getattr(self.analysis, "_match_by_hash", {}).get(digest)
+        if not group or group.record.hash != digest or digest in self.analysis.parsed_replays:
+            return None, "unavailable", ""
+        return self.ally_index.archived_partner(group.record)
+
+    def get_replay_ally_summary(self, replay_hash: str) -> dict:
+        # Do not start the monitor, schedule work or overwrite the live hotkey payload.
+        with self.lock:
+            name, reason, excluded = self._replay_partner(replay_hash)
+            if reason:
+                return {"data": None, "reason": reason}
+            data = self._ally_summary(name)
+            if excluded:
+                data["excluded"] = excluded
+            return {"data": data, "reason": "ok"}
+
+    def build_live_ally_winrates(self, sc2_players: list) -> dict | None:
+        from ally_summary import live_partner
+        self._ensure_loaded()
+        with self.lock:
+            name, reason = live_partner(sc2_players, self.analysis.main_names)
+            if not name:
+                self._no_ally_summary(reason)
                 return None
-            ally_name = None
-            for p in sc2_players:
-                if p.get("id") in {1, 2} and p.get("type") != "computer":
-                    nm = str(p.get("name") or "")
-                    if nm and nm.lower() not in main_names_lower:
-                        ally_name = nm
-                        break
-            if not ally_name:
-                return None
-            wr_data = self.analysis.winrate_data or self.analysis.calculate_player_winrate_data()
-            notes = self.settings.get("player_notes") or {}
-            if ally_name not in wr_data:
-                out = {ally_name: [None, notes.get(ally_name, "")]} if notes.get(ally_name) else {ally_name: [None]}
-            else:
-                row = list(wr_data[ally_name]["total"])
-                ago = get_time_difference(row[6])
-                if ago:
-                    row[6] = ago
-                if ally_name in notes and notes[ally_name]:
-                    row.append(notes[ally_name])
-                out = {ally_name: row}
-            self.last_ally_playerdata = out
-            return out
+            self.last_ally_playerdata = self._ally_summary(name)
+            self.last_ally_reason = "ok"
+            return self.last_ally_playerdata
 
     def get_games(self) -> dict:
         t0 = time.perf_counter()
@@ -1517,13 +2079,19 @@ class SidecarEngine:
             "load_ms": elapsed_ms,
         }
 
+    def _record_for_hash(self, digest):
+        """Every media hash in a match resolves to the same representative."""
+        from sco_brutal_plus import replay_library
+        replay_library.groups(self.analysis)
+        group = self.analysis._match_by_hash.get(digest)
+        return group.record if group else None
+
     def get_game_chat(self, replay_hash: str) -> dict:
         self._ensure_loaded()
         from sco_brutal_plus import replay_library
 
         with self.lock:
-            rows = replay_library.games_rows(self.analysis)
-            record = next((r for r in rows if r.hash == replay_hash), None)
+            record = self._record_for_hash(replay_hash)
             if record is None:
                 return {"hash": replay_hash, "messages": []}
             slots = replay_library.ordered_ids(record, self.analysis.main_handles)
@@ -1555,37 +2123,33 @@ class SidecarEngine:
                 return True
         return False
 
-    def _needs_kill_backfill(self, replay_hash: str) -> bool:
-        if not replay_hash or self.analysis is None:
-            return False
-        with self.lock:
-            from sco_brutal_plus import replay_library
-            rows = replay_library.games_rows(self.analysis)
-            rec = next((r for r in rows if r.hash == replay_hash), None)
-            if rec is None:
-                rec = next((r for r in self.analysis.ReplayDataAll if r.hash == replay_hash), None)
-            if rec is None or not self._record_missing_kills(rec):
-                return False
-            grp = replay_library.match_info(self.analysis, rec)
-            med = grp.media if grp else ()
-            lf = med[0].file if med else rec.file
-            return bool(lf and os.path.isfile(lf))
+    def _needs_backfill(self, record) -> bool:
+        from SCOFunctions.performance_metrics import PERFORMANCE_VERSION
+        return self._record_missing_kills(record) or any(
+            (record.players[i].get("performance") or {}).get("version") != PERFORMANCE_VERSION
+            for i in (1, 2)
+        )
 
     def _list_backfill_candidates(self) -> list[str]:
         if self.analysis is None:
             return []
         with self.lock:
             from sco_brutal_plus import replay_library
+            from sco_brutal_plus.database import normalized
+            root = self.backfill.selected_root
             rows = replay_library.games_rows(self.analysis)
             cands = []
             for r in rows:
                 if replay_library.is_archived(self.analysis, r):
                     continue
-                if not self._record_missing_kills(r):
+                if not self._needs_backfill(r):
                     continue
                 grp = replay_library.match_info(self.analysis, r)
                 med = grp.media if grp else ()
                 lf = med[0].file if med else r.file
+                # An account change supersedes the entire previous automatic queue.
+                if root is not None and (not root or not lf or not normalized(lf).startswith(root)):
+                    continue
                 if lf and os.path.isfile(lf):
                     cands.append((str(r.date or ""), r.hash))
             # Newest first!
@@ -1601,14 +2165,23 @@ class SidecarEngine:
             rec = next((r for r in rows if r.hash == replay_hash), None)
             if rec is None:
                 rec = next((r for r in self.analysis.ReplayDataAll if r.hash == replay_hash), None)
-            if rec is None or not self._record_missing_kills(rec):
+            if rec is None or not self._needs_backfill(rec):
                 return None
             grp = replay_library.match_info(self.analysis, rec)
             med = grp.media if grp else ()
             lf = med[0].file if med else rec.file
             if not lf or not os.path.isfile(lf):
                 return None
-            return (lf, set(self.analysis.main_handles))
+            return (lf, set(self.analysis.main_handles), rec)
+
+    def _merge_performance(self, record, formatted):
+        """Avoid rebuilding match groups or notifying the games list for metrics alone."""
+        if record.hash != formatted.hash or self._needs_backfill(formatted):
+            return False
+        with self.lock:
+            for i in (1, 2):
+                record.players[i]["performance"] = formatted.players[i]["performance"]
+            return True
 
     def _commit_formatted_record(self, formatted, expected_hash: str | None = None) -> dict | None:
         if formatted is None or self.analysis is None:
@@ -1662,16 +2235,29 @@ class SidecarEngine:
             self.analysis.full_analysis_finished = bool(self.analysis.ReplayDataAll) and all(
                 r.full_analysis for r in self.analysis.ReplayDataAll
             )
-            return self._serialize_game_row(formatted)
+            self._refresh_ally_index()
+            return self._serialize_game_row(self._record_for_hash(formatted.hash) or formatted)
+
+    def _parse_overlay_file(self, file_path, handles):
+        from SCOFunctions.ReplayAnalysis import parse_and_analyse_replay
+        try:
+            parsed = parse_and_analyse_replay(file_path, handles)
+            if not isinstance(parsed, dict) or len(parsed) <= 1:
+                raise ValueError("empty replay")
+            return parsed
+        except Exception as exc:
+            self._append_log(f"Overlay replay analysis failed: {type(exc).__name__}")
+            if self.settings.get("language") == "en":
+                raise ValueError("Cannot analyse this replay. Check that the file is complete and readable.") from None
+            raise ValueError("无法解析此录像，请检查文件是否完整且可读。") from None
 
     def get_overlay_event(self, replay_hash: str) -> dict:
         self._ensure_loaded()
-        from SCOFunctions.ReplayAnalysis import parse_and_analyse_replay
         from sco_brutal_plus import replay_library
 
         with self.lock:
-            rows = replay_library.games_rows(self.analysis)
-            record = next((r for r in rows if r.hash == replay_hash), None)
+            generation = self.backfill.generation
+            record = self._record_for_hash(replay_hash)
             if record is None:
                 raise ValueError(f"Replay hash not found: {replay_hash}")
 
@@ -1684,24 +2270,22 @@ class SidecarEngine:
             handles = set(self.analysis.main_handles)
 
         if event is None and local_file and os.path.isfile(local_file):
-            parsed = parse_and_analyse_replay(local_file, handles)
-            if isinstance(parsed, dict) and parsed.get("replaydata"):
+            parsed = self._parse_overlay_file(local_file, handles)
+            if parsed.get("replaydata"):
                 event = {k: v for k, v in parsed.items() if k != "parser"}
                 event["hash"] = record.hash
                 event["file"] = local_file
                 if was_incomplete and parsed.get("parser"):
                     try:
                         with self.lock:
-                            formatted = self.analysis.format_data(parsed)
-                        if formatted is not None and self.analysis.replay_entry_valid(formatted):
-                            updated_row = self._commit_formatted_record(formatted, expected_hash=record.hash)
-                            if updated_row is not None:
-                                try:
-                                    with self.lock:
+                            if generation == self.backfill.generation:
+                                formatted = self.analysis.format_data(parsed)
+                                if formatted is not None and self.analysis.replay_entry_valid(formatted):
+                                    updated_row = self._commit_formatted_record(formatted, expected_hash=record.hash)
+                                    if updated_row is not None:
+                                        event["hash"] = updated_row["hash"]
+                                        send_json({"event": "game_updated", "hash": updated_row["hash"], "prev_hash": record.hash, "replay": updated_row})
                                         self.analysis.save_cache()
-                                except Exception:
-                                    pass
-                                send_json({"event": "game_updated", "hash": updated_row["hash"], "prev_hash": record.hash, "replay": updated_row})
                     except Exception:
                         pass
         if event is None:
@@ -1715,26 +2299,20 @@ class SidecarEngine:
         """Resolve overlay event from a physical file path (for Weeklies/Statistics fastest run/Manual parse)."""
         self._ensure_loaded()
         from SCOFunctions.HelperFunctions import get_hash
-        from SCOFunctions.ReplayAnalysis import parse_and_analyse_replay
         from sco_brutal_plus.database import normalized
 
         norm = normalized(file_path)
         with self.lock:
-            for r in self.analysis.ReplayDataAll:
-                if normalized(r.file) == norm:
-                    return self.get_overlay_event(r.hash)
-            rhash = get_hash(file_path)
-            if rhash:
-                for r in self.analysis.ReplayDataAll:
-                    if r.hash == rhash:
-                        return self.get_overlay_event(r.hash)
+            digest = next((r.hash for r in self.analysis.ReplayDataAll if normalized(r.file) == norm), None)
             handles = set(self.analysis.main_handles)
-
+        rhash = digest or get_hash(file_path)
+        with self.lock:
+            known = rhash and self._record_for_hash(rhash) is not None
+        if known:
+            return self.get_overlay_event(rhash)
         if not os.path.isfile(file_path):
             raise FileNotFoundError(f"Replay file not found: {file_path}")
-        parsed = parse_and_analyse_replay(file_path, handles)
-        if not isinstance(parsed, dict) or len(parsed) <= 1:
-            raise ValueError("Failed to parse selected replay file")
+        parsed = self._parse_overlay_file(file_path, handles)
         event = {k: v for k, v in parsed.items() if k != "parser"}
         event["replaydata"] = True
         event["file"] = file_path
@@ -2046,6 +2624,7 @@ class SidecarEngine:
             "ally_commanders": serialize_commanders(res.get("AllyCommanderData") or {}),
             "difficulties": diffs_out,
             "difficulty_summary": diff_summary,
+            "mixed_difficulty_games": res["mixed_difficulty_games"],
             "regions": regions_out,
             "units": units_out,
             "full_analysis": {
@@ -2082,60 +2661,67 @@ class SidecarEngine:
                 self.full_analysis_stop.clear()
                 self.analysis.closing = False
 
-                def _worker():
-                    from SCOFunctions.ReplayAnalysis import parse_and_analyse_replay
-                    try:
-                        with self.lock:
-                            targets = [(i, r.file) for i, r in enumerate(self.analysis.ReplayDataAll) if not r.full_analysis and os.path.isfile(r.file)]
-                            handles = set(self.analysis.main_handles)
-                            tot = len(self.analysis.ReplayDataAll)
-                            cur_done = sum(1 for r in self.analysis.ReplayDataAll if r.full_analysis)
-                        changed = 0
-                        for i, fp in targets:
-                            if self.full_analysis_stop.is_set():
-                                break
-                            parsed = parse_and_analyse_replay(fp, handles)
-                            if isinstance(parsed, dict) and len(parsed) > 1:
-                                formatted = None
-                                with self.lock:
-                                    formatted = self.analysis.format_data(parsed)
-                                if formatted is not None and self.analysis.replay_entry_valid(formatted):
-                                    updated_row = self._commit_formatted_record(formatted)
-                                    with self.lock:
-                                        changed += 1
-                                        cur_done = sum(1 for r in self.analysis.ReplayDataAll if r.full_analysis)
-                                        if changed % 5 == 0:
-                                            self.analysis.save_cache()
-                                    if updated_row is not None:
-                                        send_json({"event": "game_updated", "hash": updated_row["hash"], "replay": updated_row})
-                                send_json({
-                                    "event": "full_analysis_progress",
-                                    "done": cur_done,
-                                    "total": tot,
-                                    "finished": cur_done >= tot,
-                                    "running": True,
-                                })
-                        with self.lock:
-                            if changed > 0:
-                                self.analysis.save_cache()
-                            final_done = sum(1 for r in self.analysis.ReplayDataAll if r.full_analysis)
-                            final_tot = len(self.analysis.ReplayDataAll)
-                            self.analysis.full_analysis_finished = final_done >= final_tot and final_tot > 0
-                    finally:
-                        self.full_analysis_running = False
-                        with self.lock:
-                            fd = sum(1 for r in self.analysis.ReplayDataAll if r.full_analysis)
-                            ft = len(self.analysis.ReplayDataAll)
-                        send_json({
-                            "event": "full_analysis_progress",
-                            "done": fd,
-                            "total": ft,
-                            "finished": fd >= ft and ft > 0,
-                            "running": False,
-                        })
-
-                threading.Thread(target=_worker, name="full-analysis-worker", daemon=True).start()
+                threading.Thread(target=self._run_full_analysis, name="full-analysis-worker", daemon=True).start()
             return {"running": self.full_analysis_running, "done": done, "total": total, "finished": done == total and total > 0}
+
+    def _run_full_analysis(self):
+        changed = 0
+        try:
+            from SCOFunctions.ReplayAnalysis import parse_and_analyse_replay
+            with self.lock:
+                targets = [r for r in self.analysis.ReplayDataAll if not r.full_analysis]
+                generation = self.backfill.generation
+            for record in targets:
+                if not self.backfill.reserve_full_analysis(generation):
+                    break
+                try:
+                    with self.lock:
+                        if generation != self.backfill.generation:
+                            break
+                        # A priority job may have completed while we waited.
+                        if not any(r is record for r in self.analysis.ReplayDataAll):
+                            continue
+                        handles = set(self.analysis.main_handles)
+                    if not os.path.isfile(record.file):
+                        continue
+                    parsed = parse_and_analyse_replay(record.file, handles)
+                    if not isinstance(parsed, dict) or len(parsed) <= 1:
+                        continue
+                    with self.lock:
+                        if generation != self.backfill.generation:
+                            break
+                        formatted = self.analysis.format_data(parsed)
+                        if formatted is None or not self.analysis.replay_entry_valid(formatted):
+                            continue
+                        updated_row = self._commit_formatted_record(formatted)
+                        changed += 1
+                        if changed % 5 == 0:
+                            self.analysis.save_cache()
+                        done = sum(r.full_analysis for r in self.analysis.ReplayDataAll)
+                        total = len(self.analysis.ReplayDataAll)
+                    if updated_row is not None:
+                        send_json({"event": "game_updated", "hash": updated_row["hash"], "replay": updated_row})
+                    send_json({"event": "full_analysis_progress", "done": done, "total": total,
+                               "finished": done >= total, "running": True})
+                except Exception as exc:
+                    # An unsupported or damaged replay must not abort the remaining files.
+                    self._append_log(f"Full analysis skipped one replay: {type(exc).__name__}")
+                finally:
+                    with self.backfill.cond:
+                        self.backfill.full_slot = False
+                        self.backfill.cond.notify_all()
+        finally:
+            with self.lock:
+                if changed % 5:
+                    self.analysis.save_cache()
+                self.full_analysis_running = False
+                done = sum(r.full_analysis for r in self.analysis.ReplayDataAll)
+                total = len(self.analysis.ReplayDataAll)
+                self.analysis.full_analysis_finished = done >= total and total > 0
+                with self.backfill.cond:
+                    self.backfill.cond.notify_all()
+                send_json({"event": "full_analysis_progress", "done": done, "total": total,
+                           "finished": self.analysis.full_analysis_finished, "running": False})
 
     def get_weeklies(self) -> dict:
         self._ensure_loaded()
@@ -2251,8 +2837,13 @@ class SidecarEngine:
                 notes[player] = cleaned
             else:
                 notes.pop(player, None)
+            previous = self.settings["player_notes"]
             self.settings["player_notes"] = notes
-            self._write_settings_locked()
+            try:
+                self._write_settings_locked()
+            except Exception:
+                self.settings["player_notes"] = previous
+                raise
             return {
                 "player": player,
                 "note": cleaned,
@@ -2291,6 +2882,8 @@ class SidecarEngine:
             return self.control_full_analysis(params.get("action", "status"))
         if method == "get_game_chat":
             return self.get_game_chat(params["hash"])
+        if method == "get_replay_ally_summary":
+            return self.get_replay_ally_summary(params.get("hash"))
         if method == "get_overlay_event":
             return self.get_overlay_event(params["hash"])
         if method == "get_overlay_event_by_file":
@@ -2306,7 +2899,11 @@ class SidecarEngine:
             self._ensure_loaded()
             return self.monitor.set_watch_dir(params.get("path", ""))
         if method == "get_last_player_winrates":
-            return {"data": self.last_ally_playerdata}
+            with self.lock:
+                reason = self.last_ally_reason
+                if reason == "not_started" and not self.settings.get("show_player_winrates", True):
+                    reason = "disabled"
+                return {"data": self.last_ally_playerdata, "reason": reason}
         if method == "prioritize_replay_analysis":
             self._ensure_loaded()
             queued = self.backfill.prioritize(str(params.get("hash") or ""))

@@ -164,10 +164,11 @@
     <div id="session"></div>
     <div id="loader"></div>
   </div>
-  <div id="playerstats"></div>
+  <div id="playerstats" role="status" aria-atomic="true"></div>
 
   <script src="layouts/chart.min.js"></script>
   <script src="layouts/charts.js"></script>
+  <script src="layouts/ally_messages.js"></script>
   <script src="layouts/main.js"></script>
   <script src="layouts/overlay.js"></script>
   <script>
@@ -282,17 +283,38 @@
         if (init.clickThrough != null) window.setOverlayModeLabel(init.clickThrough);
       };
 
+      let allySeq = 0;
+      let dismissedBefore = 0;
       window.cxlRenderPlayerWinrates = function (payload) {
-        if (!payload) return;
+        if (!payload || !payload.data) return;
+        const seq = Number(payload.renderSeq) || 0;
+        if (seq < dismissedBefore || seq < allySeq) return;
+        allySeq = seq;
         if (payload.init) window.cxlUpdateConfig(payload.init);
-        if (typeof playerWinrate === 'function') {
-          playerWinrate({ data: payload.data || {} });
-        }
+        playerWinrate(payload.data);
       };
+
+      // The first match can arrive before this WebView has loaded its catalogs.
+      // Rust holds a single pending summary, consumed once by startup or live push.
+      window.cxlTakePendingAlly = async function () {
+        if (!window.__TAURI__?.core) return;
+        const payload = await window.__TAURI__.core.invoke('overlay_take_pending_ally');
+        if (payload) window.cxlRenderPlayerWinrates(payload);
+      };
+      window.cxlTakePendingAlly().catch(err => console.error('Ally summary unavailable', err));
 
       const decodedImageCache = new Set();
       let latestRenderSeq = 0;
       let lastRenderedHash = '';
+      let renderingEvent = null;
+      // A second local recording may become the preferred file while the first
+      // frame is decoding. Keep the existing DOM, animation and scroll position.
+      window.cxlRebindReplay = function (previous, next) {
+        for (const event of [window.__cxlPending?.event, renderingEvent, appReplay]) {
+          if (event?.hash === previous) event.hash = next;
+        }
+        if (lastRenderedHash === previous) lastRenderedHash = next;
+      };
       let activeFadeAnim = null;
       let activeFadeTimer = null;
       let surfaceTargetOp = 0;
@@ -307,7 +329,7 @@
       function transitionsEnabled() {
         const mode = String(window.__cxlTransitionsMode || 'always').toLowerCase();
         if (mode === 'never' || mode === 'off') return false;
-        if (mode === 'system') {
+        if (mode === 'windows' || mode === 'system') {
           return !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
         }
         return true;
@@ -441,8 +463,12 @@
         );
       }
 
-      window.cxlPrepareHide = async function (seq) {
+      window.cxlPrepareHide = async function (seq, dismissAlly = false) {
         const nSeq = Number(seq) || 0;
+        if (dismissAlly) dismissedBefore = Math.max(dismissedBefore, nSeq);
+        const fadeCard = dismissAlly && allySeq < nSeq && document.body.classList.contains('ally-visible');
+        if (fadeCard) hidePlayerStats();
+        if (nSeq < latestRenderSeq) return;
         if (nSeq > latestRenderSeq) latestRenderSeq = nSeq;
         const s = getSurfaceEl();
         const cur = cancelActiveFade(true);
@@ -453,6 +479,9 @@
           if (s) s.style.opacity = '0';
           if (typeof hidestats === 'function') hidestats();
           document.body.dataset.gameReplayPhase = 'hidden';
+          if (fadeCard && cur <= 0.01 && transitionsEnabled()) {
+            await new Promise(resolve => setTimeout(resolve, 200));
+          }
           await waitTwoFrames(75);
           if (nSeq === latestRenderSeq) {
             notifyFrameReady(nSeq);
@@ -504,6 +533,7 @@
           return;
         }
 
+        renderingEvent = payload.event;
         const nextHash = (payload.event && payload.event.hash) ? String(payload.event.hash) : '';
         const preOp = currentSurfaceOpacity();
         const sameHashMidFade = !!(nextHash && nextHash === lastRenderedHash && preOp > 0.02);
@@ -542,7 +572,7 @@
                 if (typeof showstats === 'function') {
                   showstats();
                 }
-                lastRenderedHash = nextHash;
+                lastRenderedHash = String(payload.event.hash || '');
               }
               const statsEl = document.getElementById('stats');
               if (statsEl) statsEl.style.right = 'var(--edge)';

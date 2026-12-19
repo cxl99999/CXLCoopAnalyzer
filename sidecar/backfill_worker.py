@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+from contextlib import redirect_stdout
 import ctypes
 from ctypes import wintypes
 import json
@@ -52,6 +53,35 @@ def send_json(obj: dict) -> None:
     IPC_OUT.flush()
 
 
+def inspect_replays(entries):
+    """Cheap metadata pass for offline files. Report stable parser failures, never cache files mid-write."""
+    from SCOFunctions.HelperFunctions import get_hash
+    from SCOFunctions.S2Parser import s2_parse_replay
+    from sco_brutal_plus.replay_files import file_stamp, online_file
+
+    found = []
+    for path, stamp in entries:
+        try:
+            info = os.stat(path)
+            if not online_file(info) or file_stamp(info) != tuple(stamp):
+                continue
+            digest = get_hash(path)
+            try:
+                with redirect_stdout(None):
+                    replay = s2_parse_replay(path, parse_events=False, onlyBlizzard=True)
+                coop = bool(replay and len(replay["players"]) >= 3 and
+                            all(replay["players"][p].get("commander") for p in (1, 2)))
+            except ZeroDivisionError:
+                coop = False  # Duration = 0 in aborted games.
+            except Exception:
+                coop = None  # Inspect failed on these bytes at this path.
+            if digest and file_stamp(os.stat(path)) == tuple(stamp):
+                found.append((path, digest, coop))
+        except Exception:
+            continue
+    return found
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--parent-pid", type=int, default=0)
@@ -87,6 +117,9 @@ def main() -> None:
         if cmd == "shutdown":
             send_json({"ok": True, "bye": True})
             break
+        if cmd == "inspect":
+            send_json({"ok": True, "found": inspect_replays(req["entries"])})
+            continue
         if cmd == "analyze":
             fp = req.get("file") or ""
             handles = set(req.get("handles") or [])
@@ -94,7 +127,10 @@ def main() -> None:
                 if not fp or not os.path.isfile(fp):
                     send_json({"ok": False, "error": "file_missing", "file": fp})
                     continue
-                parsed = parse_and_analyse_replay(fp, handles)
+                # The upstream logger prints replay paths even with file logging off.
+                # NDJSON uses IPC_OUT directly, so silence its console prints only.
+                with redirect_stdout(None):
+                    parsed = parse_and_analyse_replay(fp, handles)
                 if not isinstance(parsed, dict) or len(parsed) <= 1 or not parsed.get("parser"):
                     send_json({"ok": False, "error": "parse_failed", "file": fp})
                     continue

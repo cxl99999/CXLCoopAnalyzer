@@ -19,6 +19,8 @@ export class PlayersController {
     this.players = [];
     this.total = 0;
     this.notesCount = 0;
+    this.pendingNotes = new Map();
+    this.notesRevision = 0;
     this.loaded = false;
     this.loading = false;
     this.search = "";
@@ -71,8 +73,17 @@ export class PlayersController {
     if (this.loading) return;
     this.loading = true;
     try {
-      const res = await this.ctx.invoke("sidecar_get_players");
+      // A save may finish while an older player snapshot is on its way.
+      let revision, res;
+      do {
+        revision = this.notesRevision;
+        res = await this.ctx.invoke("sidecar_get_players");
+      } while (revision !== this.notesRevision);
       this.players = Array.isArray(res.players) ? res.players : [];
+      for (const p of this.players) {
+        const edit = this.pendingNotes.get(p.name);
+        if (edit) p.note = edit.value;
+      }
       this.total = Number(res.total || this.players.length || 0);
       this.notesCount = Number(res.notes_count || 0);
       this.loaded = true;
@@ -185,18 +196,49 @@ export class PlayersController {
     const item = this.players.find((p) => p.name === playerName);
     const cleaned = String(newValue || "").trim();
     if (!item || (item.note || "") === cleaned) return;
+    // Blur fires before the next click can rebuild the table. Keep the latest
+    // value visible and serialize saves for the same player.
+    const previous = item.note || "";
+    item.note = cleaned;
+    const pending = this.pendingNotes.get(playerName);
+    if (pending) {
+      pending.value = cleaned;
+      return;
+    }
+
+    const edit = { saved: previous, value: cleaned };
+    this.pendingNotes.set(playerName, edit);
     try {
-      const res = await invoke("sidecar_save_player_note", { player: playerName, note: cleaned });
-      item.note = res.note || "";
-      this.notesCount = Number(res.notes_count || 0);
-      this._updateMeta();
-      if (statusEl) {
+      while (edit.value !== edit.saved) {
+        const note = edit.value;
+        let res;
+        try {
+          res = await invoke("sidecar_save_player_note", { player: playerName, note });
+        } catch (e) {
+          if (edit.value !== note) continue;
+          const current = this.players.find((p) => p.name === playerName);
+          if (current) current.note = edit.saved;
+          // Don't destroy a newer draft or the focus in another note field.
+          for (const input of document.querySelectorAll("input.pl-note-input")) {
+            if (input.dataset.notePlayer === playerName && !input.readOnly && input.value.trim() === note) {
+              input.value = edit.saved;
+            }
+          }
+          showToast((i18n.lang === "zh" ? "备注保存失败：" : "Could not save note: ") + String(e));
+          return;
+        }
+        edit.saved = note;
+        this.notesRevision++;
+        this.notesCount = Number(res.notes_count || 0);
+        this._updateMeta();
+      }
+      if (statusEl?.isConnected) {
         statusEl.textContent = i18n.tr("Saved");
         statusEl.classList.add("show");
         setTimeout(() => statusEl.classList.remove("show"), 1400);
       }
-    } catch (e) {
-      showToast(String(e));
+    } finally {
+      this.pendingNotes.delete(playerName);
     }
   }
 
@@ -258,9 +300,11 @@ export class PlayersController {
       trChunks.push(`
         <tr class="pl-row ${isExp ? "expanded" : ""}" data-pl-name="${esc(p.name)}">
           <td class="pl-name-cell" title="${esc(nameTip)}">
-            <span class="pl-chev">${isExp ? "▾" : "▸"}</span>
-            <span class="pl-name">${esc(dispName)}</span>
-            ${mainTag}${handleCountTag}
+            <div class="pl-name-wrap">
+              <span class="pl-chev">${isExp ? "▾" : "▸"}</span>
+              <span class="pl-name">${esc(dispName)}</span>
+              ${mainTag}${handleCountTag}
+            </div>
           </td>
           <td class="num center">${p.wins}</td>
           <td class="num center">${p.losses}</td>

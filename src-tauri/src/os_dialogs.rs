@@ -188,7 +188,10 @@ pub fn create_desktop_shortcut(dest_dir: Option<&Path>) -> Result<String, String
     let content = format!(
         "[InternetShortcut]\r\nURL=file:///{url_path}\r\nIconFile={exe_str}\r\nIconIndex=0\r\n"
     );
-    std::fs::write(&shortcut_path, content).map_err(|e| format!("write shortcut failed: {e}"))?;
+    // Windows INI readers treat narrow files as the system ANSI code page.
+    let bytes: Vec<u8> = std::iter::once(0xfeffu16).chain(content.encode_utf16())
+        .flat_map(u16::to_le_bytes).collect();
+    std::fs::write(&shortcut_path, bytes).map_err(|e| format!("write shortcut failed: {e}"))?;
     Ok(shortcut_path.display().to_string())
 }
 
@@ -292,11 +295,129 @@ fn disable_legacy_startup_entries(reg_key: &str) -> Vec<String> {
     disabled
 }
 
+#[cfg(windows)]
+fn startup_access_allowed() -> bool {
+    if std::env::args().any(|a| matches!(a.as_str(), "--qa-rpc" | "--bench" | "--gate-c-rpc")) {
+        return false;
+    }
+    std::env::var("CXL_ISOLATED_TEST").as_deref() != Ok("1")
+        || ["CXL_STARTUP_REG_KEY", "CXL_STARTUP_FOLDER_DIR"].iter()
+            .all(|k| !std::env::var(k).unwrap_or_default().trim().is_empty())
+}
+
+// Compare all four numeric components from the packaged executable, including
+// the revision that Cargo's three-part version does not represent.
+#[cfg(windows)]
+fn file_version(path: &Path) -> Option<(u32, u32)> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::core::{w, PCWSTR};
+    use windows::Win32::Storage::FileSystem::{
+        GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW, VS_FFI_SIGNATURE, VS_FIXEDFILEINFO,
+    };
+
+    let wide: Vec<_> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+    let name = PCWSTR(wide.as_ptr());
+    unsafe {
+        let bytes = GetFileVersionInfoSizeW(name, None);
+        if bytes == 0 {
+            return None;
+        }
+        let mut buffer = vec![0u32; (bytes as usize).div_ceil(4)];
+        GetFileVersionInfoW(name, None, bytes, buffer.as_mut_ptr().cast()).ok()?;
+        let mut value = std::ptr::null_mut();
+        let mut size = 0;
+        if !VerQueryValueW(buffer.as_ptr().cast(), w!("\\"), &mut value, &mut size).as_bool()
+            || value.is_null() || size < std::mem::size_of::<VS_FIXEDFILEINFO>() as u32
+        {
+            return None;
+        }
+        let info = value.cast::<VS_FIXEDFILEINFO>().read_unaligned();
+        (info.dwSignature == VS_FFI_SIGNATURE as u32)
+            .then_some((info.dwFileVersionMS, info.dwFileVersionLS))
+    }
+}
+
+#[cfg(windows)]
+fn startup_exe(command: &str) -> Option<&Path> {
+    let command = command.trim();
+    let exe = match command.strip_prefix('"') {
+        Some(rest) => rest.split_once('"')?.0,
+        None => command,
+    };
+    let path = Path::new(exe);
+    (path.is_absolute() && path.extension()?.eq_ignore_ascii_case("exe")).then_some(path)
+}
+
+#[cfg(windows)]
+fn should_refresh_startup(command: &str, exe: &Path) -> bool {
+    let Some(old) = startup_exe(command) else { return false };
+    if old == exe {
+        return false;
+    }
+    // An inaccessible target or missing version resource is not evidence of
+    // an upgrade. Preserve the existing choice in both cases.
+    match old.try_exists() {
+        Ok(false) => true,
+        Ok(true) => file_version(old).zip(file_version(exe))
+            .is_some_and(|(previous, current)| previous < current),
+        Err(_) => false,
+    }
+}
+
+/// Repair missing or older Run targets, leaving legacy entries untouched.
+#[cfg(windows)]
+pub fn refresh_startup_path() -> Result<(), String> {
+    use windows::core::PCWSTR;
+    use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS};
+    use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_SZ};
+    if !startup_access_allowed() {
+        return Ok(());
+    }
+    let key = startup_reg_key();
+    let subkey = key.strip_prefix(r"HKCU\").or_else(|| key.strip_prefix(r"HKEY_CURRENT_USER\"))
+        .ok_or("Expected an HKCU startup key")?;
+    let subkey = to_wide(subkey);
+    let name = to_wide("CXLCoopAnalyzer");
+    let exe = std::env::current_exe().map_err(|e| format!("current_exe failed: {e}"))?;
+    let quoted = format!("\"{}\"", exe.display());
+    let mut old = vec![0u16; 32768];
+    let mut size = (old.len() * 2) as u32;
+    let status = unsafe {
+        RegGetValueW(HKEY_CURRENT_USER, PCWSTR(subkey.as_ptr()), PCWSTR(name.as_ptr()), RRF_RT_REG_SZ,
+            None, Some(old.as_mut_ptr().cast()), Some(&mut size))
+    };
+    if status == ERROR_SUCCESS {
+        let command = String::from_utf16(&old[..size as usize / 2])
+            .map_err(|_| "Invalid startup command encoding")?;
+        if !should_refresh_startup(command.trim_end_matches('\0'), &exe) {
+            return Ok(());
+        }
+    } else if status != ERROR_FILE_NOT_FOUND {
+        return Err(format!("Failed to query startup entry: {status:?}"));
+    }
+    let output = std::process::Command::new("reg.exe").creation_flags(CREATE_NO_WINDOW)
+        .args(["add", &key, "/v", "CXLCoopAnalyzer", "/t", "REG_SZ", "/d", &quoted, "/f"])
+        .output().map_err(|e| format!("reg.exe failed: {e}"))?;
+    if !output.status.success() {
+        return Err("Could not update the startup path".to_string());
+    }
+    crate::sidecar::append_startup_log("autostart.path_refreshed");
+    Ok(())
+}
+
+#[cfg(not(windows))]
+pub fn refresh_startup_path() -> Result<(), String> {
+    Ok(())
+}
+
 /// Configure HKCU Run startup entry for formal `CXLCoopAnalyzer`.
 /// When enabled, also detects & disables legacy v35 (Startup folder) and upstream SCO (Run key) entries
 /// and logs all changes. Supports `CXL_STARTUP_REG_KEY` and `CXL_STARTUP_FOLDER_DIR` for isolated QA testing.
 #[cfg(windows)]
 pub fn set_start_with_windows(enabled: bool) -> Result<(String, Vec<String>), String> {
+    if !startup_access_allowed() {
+        return Err("Windows startup changes are disabled in this test mode".to_string());
+    }
     let exe = std::env::current_exe().map_err(|e| format!("current_exe failed: {e}"))?;
     let key = startup_reg_key();
     let value_name = "CXLCoopAnalyzer";
@@ -329,4 +450,26 @@ pub fn set_start_with_windows(enabled: bool) -> Result<(String, Vec<String>), St
 #[cfg(not(windows))]
 pub fn set_start_with_windows(_enabled: bool) -> Result<(String, Vec<String>), String> {
     Ok(("unsupported".to_string(), Vec::new()))
+}
+
+#[cfg(all(test, windows))]
+mod startup_tests {
+    use super::*;
+
+    #[test]
+    fn startup_command_handles_spaces_and_quoted_arguments() {
+        let path = r"D:\测试 目录\CXLCoopAnalyzer.exe";
+        assert_eq!(startup_exe(path), Some(Path::new(path)));
+        assert_eq!(startup_exe(&format!("\"{path}\" --option")), Some(Path::new(path)));
+        for invalid in ["", "CXLCoopAnalyzer.exe", "\"unfinished", r"D:\folder\"] {
+            assert!(startup_exe(invalid).is_none());
+        }
+    }
+
+    #[test]
+    fn current_target_and_unknown_commands_are_not_replaced() {
+        let exe = std::env::current_exe().unwrap();
+        assert!(!should_refresh_startup(&format!("\"{}\"", exe.display()), &exe));
+        assert!(!should_refresh_startup("not a path", &exe));
+    }
 }

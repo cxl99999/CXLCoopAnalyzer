@@ -5,6 +5,11 @@ const COMMANDER_ART = {
   "Han and Horner": "Horner",
 };
 
+const labelOrder = {
+  zh: new Intl.Collator("zh-CN"),
+  en: new Intl.Collator("en"),
+};
+
 function esc(str) {
   return String(str == null ? "" : str)
     .replace(/&/g, "&amp;")
@@ -24,7 +29,7 @@ function artName(cmd) {
 
 export class StatisticsController {
   constructor(ctx) {
-    this.ctx = ctx; // { invoke, i18n, showToast, isMasked, onMapCountChanged, showOverlayByFile, showOverlayByHash, revealFile, saveSettingsPatch }
+    this.ctx = ctx; // { invoke, i18n, showToast, isMasked, showOverlayByFile, showOverlayByHash, revealFile, saveSettingsPatch }
     this.data = null;
     this.loaded = false;
     this.loading = false;
@@ -196,9 +201,6 @@ export class StatisticsController {
     try {
       this.data = await this.ctx.invoke("sidecar_get_statistics", { filters: this.filters });
       this.loaded = true;
-      if (this.ctx.onMapCountChanged) {
-        this.ctx.onMapCountChanged((this.data.maps || []).length);
-      }
       this.renderHeader();
       this.renderActivePane();
     } catch (e) {
@@ -338,7 +340,7 @@ export class StatisticsController {
       let va = a[key];
       let vb = b[key];
       if (key === "map_name") {
-        const cmp = String(va).localeCompare(String(vb));
+        const cmp = labelOrder[i18n.lang].compare(i18n.mapName(va), i18n.mapName(vb));
         return desc ? -cmp : cmp;
       }
       va = va == null ? (desc ? -1 : 1e12) : Number(va);
@@ -517,7 +519,7 @@ export class StatisticsController {
       let va = a[sortObj.key];
       let vb = b[sortObj.key];
       if (sortObj.key === "commander") {
-        const cmp = String(va).localeCompare(String(vb));
+        const cmp = labelOrder[i18n.lang].compare(i18n.term(va), i18n.term(vb));
         return sortObj.desc ? -cmp : cmp;
       }
       return sortObj.desc ? Number(vb) - Number(va) : Number(va) - Number(vb);
@@ -672,6 +674,10 @@ export class StatisticsController {
     const host = document.getElementById("stats-pane-diff_region");
     const diffs = this.data.difficulties || [];
     const dsum = this.data.difficulty_summary || {};
+    const mixed = Number(this.data.mixed_difficulty_games) || 0;
+    const mixedNote = i18n.lang === "zh"
+      ? `另有 ${mixed} 局混合难度对局未列入此表。`
+      : `This table excludes ${mixed} mixed-difficulty ${mixed === 1 ? "game" : "games"}.`;
     const regions = this.data.regions || [];
 
     const diffRows = diffs
@@ -757,6 +763,7 @@ export class StatisticsController {
                 </table>`
               : `<div class="empty-state">${esc(i18n.tr("No matching games"))}</div>`
           }
+          ${mixed > 0 ? `<div class="table-footnote">${esc(mixedNote)}</div>` : ""}
         </div>
       </div>
     `;
@@ -772,8 +779,9 @@ export class StatisticsController {
       return;
     }
 
-    const mainCmds = Object.keys(units.main || {}).sort();
-    const allyCmds = Object.keys(units.ally || {}).sort();
+    const byName = (a, b) => labelOrder[i18n.lang].compare(i18n.term(a), i18n.term(b));
+    const mainCmds = Object.keys(units.main || {}).sort(byName);
+    const allyCmds = Object.keys(units.ally || {}).sort(byName);
     if (!this.unitCommander || !((units[this.unitSide] || {})[this.unitCommander])) {
       if (mainCmds.length) {
         this.unitSide = "main";
@@ -797,7 +805,7 @@ export class StatisticsController {
     const { key, desc } = this.unitSort;
     rows.sort((a, b) => {
       if (key === "unit") {
-        const cmp = String(a.unit).localeCompare(String(b.unit));
+        const cmp = labelOrder[i18n.lang].compare(i18n.term(a.unit), i18n.term(b.unit));
         return desc ? -cmp : cmp;
       }
       const va = typeof a[key] === "number" ? a[key] : -1;
@@ -914,7 +922,7 @@ export class StatisticsController {
     const { key, desc } = this.amonSort;
     rows.sort((a, b) => {
       if (key === "unit") {
-        const cmp = String(a.unit).localeCompare(String(b.unit));
+        const cmp = labelOrder[i18n.lang].compare(i18n.term(a.unit), i18n.term(b.unit));
         return desc ? -cmp : cmp;
       }
       const va = typeof a[key] === "number" ? a[key] : 1e12;
@@ -987,7 +995,7 @@ export class StatisticsController {
       const { key, desc } = this.amonSort;
       rows.sort((a, b) => {
         if (key === "unit") {
-          const cmp = String(a.unit).localeCompare(String(b.unit));
+          const cmp = labelOrder[i18n.lang].compare(i18n.term(a.unit), i18n.term(b.unit));
           return desc ? -cmp : cmp;
         }
         const va = typeof a[key] === "number" ? a[key] : 1e12;

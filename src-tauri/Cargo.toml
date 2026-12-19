@@ -1,6 +1,6 @@
 [package]
 name = "cxl-coop-analyzer-wv2"
-version = "2026.12.14"
+version = "2026.12.19"
 description = "CXL Coop Analyzer"
 authors = ["CXL Coop Analyzer Contributors (Forked from FluffyMaguro's SCO)"]
 license = "GPL-3.0-only"
@@ -26,6 +26,8 @@ webview2-com = "0.39.1"
 windows = { version = "0.62.2", features = [
     "Win32_Foundation",
     "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Registry",
     "Win32_System_JobObjects",
     "Win32_System_Threading",
     "Win32_UI_WindowsAndMessaging",

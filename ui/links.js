@@ -166,12 +166,12 @@ export class LinksController {
         : "Seed reconstruction algorithm provided by bbx (seed_factors.py preserved byte-for-byte).";
       const upstreamLink = zh ? "上游 GitHub 仓库" : "Upstream project on GitHub";
       const sourceDesc = zh ? "本程序源码（GPL-3.0）：" : "Source code of this program (GPL-3.0):";
-      const verBadge = "· 2026.12.14";
+      const verBadge = "· 2026.12.19.2";
       about.innerHTML = `
         <div class="about-title"><strong>CXL Coop Analyzer</strong> <span class="muted num">${esc(verBadge)}</span></div>
         <p>${esc(upstreamDesc)} <a href="#" data-url="https://github.com/FluffyMaguro/SC2_Coop_Overlay" class="inline-link">${esc(upstreamLink)}</a></p>
         <p>${esc(bbxDesc)}</p>
-        <p>${esc(sourceDesc)} <a href="#" data-url="https://github.com/cxl99999/CXLCoopAnalyzer/tree/v2026.12.14" class="inline-link">github.com/cxl99999/CXLCoopAnalyzer</a></p>
+        <p>${esc(sourceDesc)} <a href="#" data-url="https://github.com/cxl99999/CXLCoopAnalyzer/tree/v2026.12.19.2" class="inline-link">github.com/cxl99999/CXLCoopAnalyzer</a></p>
         <p class="muted">${zh ? "数据目录：%LOCALAPPDATA%\\CXLCoopAnalyzer\\（首次接管旧版数据时自动完整备份并校验）。" : "Data directory: %LOCALAPPDATA%\\CXLCoopAnalyzer\\ (first-launch verified backup of legacy data)."}</p>
       `;
     }

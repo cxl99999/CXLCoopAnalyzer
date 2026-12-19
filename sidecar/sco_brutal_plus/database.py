@@ -57,6 +57,8 @@ class ReplayDatabase:
         self.work = threading.RLock()
         self.hash_cache = {}
         self.skip_hashes = set()
+        # Unlike non-co-op content, a rejection may be path-specific (e.g. [MM]).
+        self.rejected_files = {}
         self.manifest = Path(analysis.cachefile).parent / 'data' / 'replay_files.json'
         self.files = {}
         self.copy_stamp = None
@@ -151,6 +153,7 @@ class ReplayDatabase:
                         and isinstance(digest, str) and len(digest) == 32):
                     hashes[key] = (tuple(stamp), digest)
             self.hash_cache = hashes
+            self.rejected_files = {key: hashes[key] for key in info.get('rejected', ()) if key in hashes}
             self.skip_hashes = set(info['excluded']) & {v[1] for v in hashes.values()}
         except (OSError, TypeError, AttributeError, ValueError, KeyError):
             pass
@@ -161,7 +164,8 @@ class ReplayDatabase:
             self.manifest.parent.mkdir(exist_ok=True)
             temporary = self.manifest.with_suffix('.tmp-' + uuid.uuid4().hex)
             temporary.write_text(json.dumps(dict(version=1, parser=self.module.REPLAY_DATA_VERSION,
-                account=normalized(self.root), files=self.hash_cache, excluded=sorted(self.skip_hashes)),
+                account=normalized(self.root), files=self.hash_cache, excluded=sorted(self.skip_hashes),
+                rejected=[k for k, entry in self.rejected_files.items() if self.hash_cache.get(k) == entry]),
                 ensure_ascii=False), encoding='utf-8')
             os.replace(temporary, self.manifest)
         except OSError:

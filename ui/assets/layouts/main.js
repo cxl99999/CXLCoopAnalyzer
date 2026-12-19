@@ -175,15 +175,21 @@ const overlayCopy = {
         weekly: 'Weekly ({0})', custom: 'Custom ({0})', brutalPlus: 'Brutal+{0}',
         victory: 'Victory', defeat: 'Defeat', session: 'Session · {0} wins / {1} games',
         random: 'Randomized commander · {0} ({1})', uploaded: 'Replay uploaded successfully',
-        uploadFailed: 'Replay upload failed · {0}', noGames: 'No games played with {0}',
-        played: '{0} games with {1} · {2}% win rate · {3}% kills · {4} APM',
-        lastGame: 'Last game played together · {0}', army: 'Army value', supply: 'Supply used',
+        uploadFailed: 'Replay upload failed · {0}',
+        ally: 'Ally {0}',
+        games: '{0} games', oneGame: '1 game', recordWL: '{0}W {1}L', frequent: 'Most played: {0}',
+        lastGame: 'Last teamed up {0}', today: 'today', yesterday: 'yesterday', daysAgo: '{0} days ago',
+        army8: 'Army at 8 min', killShare: 'Kill share', compared: '± vs. commander median · All allies for APM or small samples',
+        redundant: 'Redundant', workers6: 'Workers at 6 min', expansion: 'Expansion', none: 'none',
+        afk: 'AFK periods', longest: 'Longest', parsedGames: 'Details: {0}/{1} games',
+        earlyExit: 'Ally left early in {0}', note: 'Note: {0}',
+        shortLoss: 'Lost {0} within 5 minutes. No record of the ally leaving first.',
+        army: 'Army value', supply: 'Supply used',
         killed: 'Kill count', mining: 'Resource collection rate', minerals: 'Minerals',
         vespene: 'Vespene', resources: 'Resources', chartAxes: '{0} · Horizontal axis: game time (min:sec); vertical axis: {0}',
         amon: 'Amon', terran: 'Terran', zerg: 'Zerg', protoss: 'Protoss', unknownAI: 'Unidentified AI',
         casual: 'Casual', normal: 'Normal', hard: 'Hard', brutal: 'Brutal', unknown: 'Unknown',
-        invalidUpload: 'Not valid replay for upload', error: 'Error',
-        years: 'years', days: 'days', hours: 'hours', minutes: 'minutes', seconds: 'seconds', ago: '{0} ago'
+        invalidUpload: 'Not valid replay for upload', error: 'Error'
     },
     zh: {
         loading: '正在读取录像…',
@@ -194,19 +200,26 @@ const overlayCopy = {
         weekly: '每周突变（{0}）', custom: '自定义突变（{0}）', brutalPlus: '残酷+{0}',
         victory: '胜利', defeat: '失败', session: '本次会话 · {0} 胜 / {1} 局',
         random: '随机指挥官 · {0}（{1}）', uploaded: '录像上传成功',
-        uploadFailed: '录像上传失败 · {0}', noGames: '未与 {0} 共同游戏',
-        played: '与 {1} 合作 {0} 局 · 胜率 {2}% · 击杀 {3}% · 每分钟操作 {4} 次',
-        lastGame: '上次合作 · {0}', army: '部队价值', supply: '已用人口', killed: '击杀数',
+        uploadFailed: '录像上传失败 · {0}',
+        ally: '队友 {0}',
+        games: '合作 {0} 局', oneGame: '合作 1 局', recordWL: '{0} 胜 {1} 负', frequent: '常用：{0}',
+        lastGame: '上次合作 {0}', today: '今天', yesterday: '昨天', daysAgo: '{0} 天前',
+        army8: '8 分钟部队', killShare: '击杀占比', compared: '± 对比同指挥官中位数，APM 或样本不足时对比全体队友',
+        redundant: '冗余', workers6: '6 分钟农民', expansion: '二矿', none: '无',
+        afk: '挂机', longest: '最长', parsedGames: '详细数据 {0}/{1} 局',
+        earlyExit: '队友曾中途退出 {0} 次', note: '备注：{0}',
+        shortLoss: '其中 {0} 局在 5 分钟内失败，未记录到队友先退出',
+        army: '部队价值', supply: '已用人口', killed: '击杀数',
         mining: '资源采集速率', minerals: '晶体矿', vespene: '高能瓦斯', resources: '资源',
         chartAxes: '{0} · 横轴为游戏时间（分：秒），纵轴为{0}',
         amon: '埃蒙', terran: '人类', zerg: '异虫', protoss: '星灵', unknownAI: '未识别的敌方阵容',
         casual: '休闲', normal: '普通', hard: '困难', brutal: '残酷', unknown: '未知',
-        invalidUpload: '此录像不符合上传条件', error: '发生错误',
-        years: '年', days: '天', hours: '小时', minutes: '分钟', seconds: '秒', ago: '{0}前'
+        invalidUpload: '此录像不符合上传条件', error: '发生错误'
     }
 };
 let appReplay = null;
 let lastPlayerStats = null;
+let playerStatsTimer = null;
 let lastUpload = null;
 let loadingMap = '';
 let replayHideTimer = null;
@@ -341,7 +354,7 @@ function connect_to_socket() {
         } else if (data['initEvent'] != null) {
             initColorsDuration(data)
         } else if (data['playerEvent'] != null) {
-            showHidePlayerWinrate(data)
+            showHidePlayerWinrate(data.data)
         } else {
             console.log('unidentified message')
         }
@@ -369,60 +382,106 @@ function reconnect_to_socket(message) {
 }
 
 
-function showHidePlayerWinrate(dat) {
-    if (showingWinrateStats) {
-        showingWinrateStats = false;
-        document.getElementById('playerstats').style.right = '-60vh';
-        document.getElementById('playerstats').style.opacity = '0';
-    } else {
-        playerWinrate(dat)
-    }
+function hidePlayerStats() {
+    clearTimeout(playerStatsTimer);
+    showingWinrateStats = false;
+    document.body.classList.remove('ally-visible');
 }
 
+function showHidePlayerWinrate(dat) {
+    if (showingWinrateStats) hidePlayerStats();
+    else playerWinrate(dat);
+}
 
 function playerWinrate(dat) {
-    let element = document.getElementById('playerstats');
+    if (!Number.isInteger(dat?.n)) return;
+    clearTimeout(playerStatsTimer);
     showingWinrateStats = true;
-    if (dat == null) return;
     lastPlayerStats = dat;
     renderPlayerStats(dat);
-    element.style.right = '2vh';
-    element.style.opacity = '1';
-    setTimeout(function () {
-        document.getElementById('playerstats').style.right = '-60vh';
-        document.getElementById('playerstats').style.opacity = '0';
-        showingWinrateStats = false;
-    }, winrateTime * 1000)
+    document.body.classList.add('ally-visible');
+    playerStatsTimer = setTimeout(hidePlayerStats, winrateTime * 1000);
 }
 
-function lastGameTime(value) {
-    // HelperFunctions.get_time_difference sends already formatted English. Dates can also be raw.
-    if (document.documentElement.lang !== 'zh' || typeof value !== 'string' ||
-        !/^(?:-?\d+ (?:years?|days?|hours?|minutes?|seconds?) )+ago$/.test(value)) return value;
-    const units = [];
-    value.replace(/(-?\d+) (years?|days?|hours?|minutes?|seconds?)/g, (_, count, unit) => {
-        const key = unit.endsWith('s') ? unit : unit + 's';
-        units.push(count + formatCopy(key));
-    });
-    return formatCopy('ago', units.join(''));
+// Keep the right-hand replay card below the summary even when a language,
+// monitor, or scale change reflows the text while both are visible.
+if (gameSurface) {
+    new ResizeObserver(([entry]) => {
+        document.body.style.setProperty('--ally-height', entry.target.offsetHeight + 'px');
+    }).observe(document.getElementById('playerstats'));
 }
 
 function renderPlayerStats(dat) {
     const element = document.getElementById('playerstats');
-    const lines = [];
-    for (const [name, value] of Object.entries(dat.data || {})) {
-        if (value[0] == null) {
-            lines.push(formatCopy('noGames', name));
-            if (value[1]) lines.push(value[1]);
-        } else if (value.length >= 7) {
-            const total = value[0] + value[1];
-            lines.push(formatCopy('played', total, name, total ? Math.round(100 * value[0] / total) : 0,
-                                  Math.round(100 * value[5]), value[2]), formatCopy('lastGame', lastGameTime(value[6])));
-            if (value[7]) lines.push(value[7]);
+    const zh = document.documentElement.lang === 'zh';
+    const games = n => formatCopy(n === 1 ? 'oneGame' : 'games', n);
+    const time = seconds => format_length(seconds, false).replace(/^0/, '');
+    const short = value => value >= 1000 ? Number((value / 1000).toFixed(1)) + 'k' : Math.round(value);
+    let compared = false;
+    function row(kind, ...parts) {
+        const line = document.createElement('div');
+        line.className = kind;
+        for (const part of parts.filter(Boolean)) {
+            const span = document.createElement('span');
+            // Player names and notes are untrusted text, never markup.
+            span.textContent = part;
+            line.appendChild(span);
         }
+        if (line.childElementCount) element.appendChild(line);
     }
-    element.style.whiteSpace = 'pre-line';
-    element.textContent = lines.join('\n');
+    function delta(ratio) {
+        if (!Number.isFinite(ratio)) return '';
+        compared = true;
+        const pct = Math.round((ratio - 1) * 100);
+        return (pct > 0 ? '+' : pct < 0 ? '' : '±') + pct + '%';
+    }
+    function metric(label, value, ratio, display = short) {
+        if (!Number.isFinite(value)) return '';
+        const diff = delta(ratio);
+        return label + ' ' + display(value) + (diff ? ' (' + diff + ')' : '');
+    }
+
+    element.replaceChildren();
+    if (!dat.n && (dat.excluded || dat.known)) {
+        row('ally-title', formatCopy('ally', dat.name),
+            zh ? '当前统计中没有共同对局' : 'No games together in current stats');
+    } else if (!dat.n) {
+        row('ally-title', dat.name && !dat.reason
+            ? (zh ? `首次与 ${dat.name} 组队，没有历史数据` : `First game with ${dat.name}, no history`)
+            : window.cxlAllyMessage(dat.reason || 'no_history', document.documentElement.lang));
+    } else {
+        row('ally-title', formatCopy('ally', dat.name), games(dat.n), formatCopy('recordWL', dat.wins, dat.n - dat.wins));
+        const common = (dat.common || []).map(([cmd, n]) => scoDisplayName('terms', cmd) + ' ' + n);
+        const last = dat.days === 0 ? formatCopy('today') : dat.days === 1 ? formatCopy('yesterday') :
+            formatCopy('daysAgo', dat.days);
+        row('ally-history', common.length && formatCopy('frequent', common.join(' · ')),
+            dat.days != null && formatCopy('lastGame', last));
+        const kills = delta(dat.kill_share_rel);
+        row('ally-metrics', metric(formatCopy('army8'), dat.army8, dat.army8_rel),
+            metric('APM', dat.apm, dat.apm_rel), kills && formatCopy('killShare') + ' ' + kills);
+        const p = dat.performance;
+        if (p?.n) {
+            row('ally-details', p.n !== dat.n && formatCopy('parsedGames', p.n, dat.n),
+                metric('eAPM', p.eapm, p.eapm_rel),
+                metric(formatCopy('redundant'), p.redundancy, null, v => Math.round(v * 100) + '%'),
+                metric(formatCopy('workers6'), p.workers6, p.workers6_rel),
+                p.expansion == null ? formatCopy('expansion') + ' ' + formatCopy('none') :
+                    metric(formatCopy('expansion'), p.expansion, p.expansion_rel, time),
+                metric(formatCopy('afk'), p.afk_count, p.afk_count_rel, v => v + (zh ? ' 次' : '')),
+                p.afk_longest > 0 && metric(formatCopy('longest'), p.afk_longest, p.afk_longest_rel, time));
+        }
+        if (compared) row('ally-caption', formatCopy('compared'));
+        if (dat.left) row('ally-exit', formatCopy('earlyExit', zh ? dat.left : games(dat.left)));
+        if (dat.short_losses) row('ally-history', formatCopy('shortLoss',
+            zh ? dat.short_losses : games(dat.short_losses)));
+    }
+    if (dat.note) row('ally-note', formatCopy('note', dat.note));
+    if (dat.excluded === "archived") row('ally-caption', zh ? '所选这局是归档记录，未计入统计'
+        : 'The selected game is archived and is not included in these stats.');
+    if (dat.excluded === "difficulty") row('ally-caption', zh ? '这局难度不计入统计'
+        : 'This difficulty is not included in these stats.');
+    if (dat.excluded === "invalid") row('ally-caption', zh ? '所选这局开局即结束或双方均无操作，未计入统计'
+        : 'This game ended immediately or had no activity and is excluded from these stats.');
 }
 
 function initColorsDuration(data) {

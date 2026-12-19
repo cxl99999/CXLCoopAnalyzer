@@ -3,9 +3,26 @@
 <head>
   <meta charset="utf-8" />
   <title>CXL Coop Analyzer</title>
+  <style>html[data-starting] #shell { visibility: hidden; }</style>
+  <script>
+    (() => {
+      const cfg = window.__cxlInitial || {};
+      const root = document.documentElement;
+      root.dataset.starting = "";
+      root.style.setProperty("--scale", String((cfg.ui_font_percent || 100) / 100));
+      root.style.setProperty("--p1", cfg.color_player1 || "#00BB00");
+      root.style.setProperty("--p2", cfg.color_player2 || "#FFFF00");
+      root.style.backgroundColor = cfg.dark_theme === false ? "#f7f7f5" : "#17191d";
+      root.lang = cfg.language === "en" ? "en" : "zh-CN";
+      setTimeout(() => root.removeAttribute("data-starting"), 4000);
+    })();
+  </script>
   <link rel="stylesheet" href="app.css" />
 </head>
 <body>
+  <script>
+    document.body.classList.toggle("light-theme", window.__cxlInitial?.dark_theme === false);
+  </script>
   <div id="shell">
     <!-- Left Navigation Sidebar -->
     <aside id="sidebar">
@@ -58,7 +75,7 @@
       </div>
 
       <footer id="sidebar-footer">
-        <div id="footer-version" class="num">版本 2026.12.14</div>
+        <div id="footer-version" class="num">版本 2026.12.19.2</div>
         <a id="footer-homepage" data-url="https://cxlcoop.com">cxlcoop.com</a>
         <a id="footer-upstream" data-url="https://github.com/FluffyMaguro/SC2_Coop_Overlay" data-tr="Forked from Maguro's SCO">基于 Maguro 的 SCO</a>
       </footer>
@@ -111,7 +128,11 @@
               <button id="btn-overlay-shot" class="btn" data-tr="Overlay screenshot">叠加层截图</button>
               <button id="btn-overlay-mode" class="btn" data-tr="Click-through">穿透模式</button>
               <button id="btn-find-file" class="btn" data-tr="Find file">定位文件</button>
-              <button id="btn-game-chat" class="btn detail-action-full" data-tr="Chat log">聊天记录</button>
+              <button id="btn-game-chat" class="btn" data-tr="Chat log">聊天记录</button>
+              <div id="ally-info-action" role="group" aria-labelledby="btn-ally-info" aria-describedby="ally-info-tip" tabindex="0">
+                <button id="btn-ally-info" class="btn" data-tr="Ally info" aria-describedby="ally-info-tip" disabled>队友信息</button>
+                <span id="ally-info-tip" role="tooltip" data-tr="Select a game to view ally info.">请先选择一局游戏</span>
+              </div>
             </div>
           </aside>
         </div>
@@ -137,7 +158,7 @@
               <div class="field-row">
                 <label class="check-label"><input id="set-enable-logging" type="checkbox" checked /><span data-tr="Enable logging">启用日志</span></label>
                 <label class="check-label"><input id="set-dark-theme" type="checkbox" checked /><span data-tr="Dark theme">深色主题</span></label>
-                <label class="check-label"><input id="set-auto-backfill" type="checkbox" checked /><span data-tr="Auto-fill kill data">自动补全击杀数据</span></label>
+                <label class="check-label"><input id="set-auto-backfill" type="checkbox" checked /><span data-tr="Auto-fill kills and ally stats">自动补全击杀和队友数据</span></label>
               </div>
             </div>
           </div>
@@ -206,7 +227,7 @@
               <div class="field-hint" data-tr="Click-through hint">开启穿透时，鼠标操作直接透传给下层游戏窗口；需要滚动查看单位表时可切换为可交互。</div>
               <div class="field-row">
                 <label class="check-label"><input id="set-show-session" type="checkbox" checked /><span data-tr="Show session stats">显示本次会话统计</span></label>
-                <label class="check-label"><input id="set-show-winrates" type="checkbox" checked /><span data-tr="Show player winrates and notes">显示玩家胜率和备注</span></label>
+                <label class="check-label"><input id="set-show-winrates" type="checkbox" checked /><span data-tr="Show ally summary and notes">显示队友摘要和备注</span></label>
               </div>
               <div class="field-row">
                 <label class="check-label"><input id="set-hide-masteries" type="checkbox" aria-describedby="hide-masteries-hint" /><span data-tr="Hide masteries on overlay">在叠加层隐藏精通</span></label>
@@ -235,6 +256,7 @@
             <h3 data-tr="Hotkeys">热键</h3>
             <div class="settings-fields">
               <div id="set-hotkeys-list" class="hk-list"></div>
+              <div id="hotkey-feedback" class="field-hint" role="status" aria-live="polite" hidden></div>
               <div class="field-hint" data-tr="Hotkey recorder hint">点击快捷键框后按下组合键即可立即生效；按退格/删除键清除，按 Esc 取消。</div>
             </div>
           </div>
@@ -450,6 +472,11 @@
 
   <div id="toast" role="status" aria-live="polite"></div>
 
+  <script>
+    document.getElementById("font-reset").textContent = (window.__cxlInitial?.ui_font_percent || 100) + "%";
+    document.getElementById("show-archived").checked = window.__cxlInitial?.show_games_without_replay === true;
+  </script>
+  <script src="assets/layouts/ally_messages.js"></script>
   <script type="module" src="app.js"></script>
 </body>
 </html>

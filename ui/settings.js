@@ -52,12 +52,40 @@ const CODE_TO_KEY_LABEL = {
   NumpadDecimal: "NumpadDecimal",
 };
 
-function keyEventToDisplayShortcut(ev) {
+// Match the Windows virtual key used by global-hotkey. The physical code
+// can describe a different letter on QWERTZ and AZERTY keyboards.
+function shortcutCode(ev) {
+  const vk = ev.keyCode;
+  if (vk === 229) return "Process";
+  if (vk >= 65 && vk <= 90) return "Key" + String.fromCharCode(vk);
+  if (vk >= 48 && vk <= 57) return "Digit" + (vk - 48);
+  if (vk >= 96 && vk <= 105) return "Numpad" + (vk - 96);
+  if (vk >= 112 && vk <= 135) return "F" + (vk - 111);
+  const virtualKeys = {
+    8: "Backspace", 9: "Tab", 13: "Enter", 16: "ShiftLeft", 17: "ControlLeft",
+    18: "AltLeft", 27: "Escape", 32: "Space", 33: "PageUp", 34: "PageDown",
+    35: "End", 36: "Home", 37: "ArrowLeft", 38: "ArrowUp", 39: "ArrowRight",
+    40: "ArrowDown", 45: "Insert", 46: "Delete", 91: "MetaLeft", 92: "MetaRight",
+    106: "NumpadMultiply", 107: "NumpadAdd", 109: "NumpadSubtract",
+    110: "NumpadDecimal", 111: "NumpadDivide", 186: "Semicolon", 187: "Equal",
+    188: "Comma", 189: "Minus", 190: "Period", 191: "Slash", 192: "Backquote",
+    219: "BracketLeft", 220: "Backslash", 221: "BracketRight", 222: "Quote",
+  };
+  if (vk) return virtualKeys[vk] || "Unidentified";
+  if (ev.code && ev.code !== "Unidentified") return ev.code;
+  const key = ev.key || "";
+  if (/^[a-z]$/i.test(key)) return "Key" + key.toUpperCase();
+  if (/^[0-9]$/.test(key)) return "Digit" + key;
+  if (/^(Control|Shift|Alt|Meta)$/.test(key)) return key + "Left";
+  return key === " " ? "Space" : key;
+}
+
+function keyEventToDisplayShortcut(ev, code = shortcutCode(ev)) {
   const modCodes = new Set([
     "ControlLeft", "ControlRight", "ShiftLeft", "ShiftRight",
     "AltLeft", "AltRight", "MetaLeft", "MetaRight",
   ]);
-  if (modCodes.has(ev.code)) return null;
+  if (modCodes.has(code)) return null;
 
   const mods = [];
   if (ev.ctrlKey) mods.push("Ctrl");
@@ -65,15 +93,13 @@ function keyEventToDisplayShortcut(ev) {
   if (ev.shiftKey) mods.push("Shift");
   if (ev.metaKey) mods.push("Win");
 
-  let keyLabel = CODE_TO_KEY_LABEL[ev.code] || null;
-  if (!keyLabel && /^Key([A-Z])$/.test(ev.code)) {
-    keyLabel = ev.code.slice(3);
-  } else if (!keyLabel && /^Digit([0-9])$/.test(ev.code)) {
-    keyLabel = ev.code.slice(5);
-  } else if (!keyLabel && /^F([1-9]|1[0-9]|2[0-4])$/.test(ev.code)) {
-    keyLabel = ev.code;
-  } else if (!keyLabel && /^Numpad([0-9])$/.test(ev.code)) {
-    keyLabel = ev.code;
+  let keyLabel = Object.hasOwn(CODE_TO_KEY_LABEL, code) ? CODE_TO_KEY_LABEL[code] : null;
+  if (!keyLabel && /^Key[A-Z]$/.test(code)) {
+    keyLabel = code.slice(3);
+  } else if (!keyLabel && /^Digit[0-9]$/.test(code)) {
+    keyLabel = code.slice(5);
+  } else if (!keyLabel && /^(F([1-9]|1[0-9]|2[0-4])|Numpad[0-9])$/.test(code)) {
+    keyLabel = code;
   }
   if (!keyLabel) return null;
   return [...mods, keyLabel].join("+");
@@ -98,6 +124,8 @@ export class SettingsController {
     this.dataDir = "";
     this.accountFolderResolved = "";
     this.recordingAction = null;
+    this.recordTimer = null;
+    this.savingHotkey = false;
   }
 
   init() {
@@ -112,7 +140,15 @@ export class SettingsController {
           this._renderHotkeysRows();
         }
       });
+      this.ctx.listen("hotkeys:captured", (ev) => {
+        if (this.recordingAction) this._saveHotkey(this.recordingAction, ev.payload);
+      });
+      this.ctx.listen("hotkeys:failed", () => {
+        this._hotkeyFeedback(this.ctx.i18n.lang === "zh" ? "热键操作失败，请检查录像和后台服务" :
+          "Shortcut action failed. Check the replay and background service.", true);
+      });
     }
+    window.addEventListener("blur", () => this._stopRecording());
 
     window.cxlResetSettings = () => this.resetAllDefaults();
     window.cxlSetHotkey = (action, shortcut) => this._saveHotkey(action, shortcut);
@@ -295,7 +331,9 @@ export class SettingsController {
 
   _renderHotkeysRows() {
     const host = document.getElementById("set-hotkeys-list");
-    if (!host) return;
+    // Replacing the focused recorder fires blur in WebView2. Ignore status
+    // redraws during capture and change the active button in place.
+    if (!host || this.recordingAction) return;
     const { i18n } = this.ctx;
     const cfg = this.ctx.getSettings() || {};
     const statusMap = new Map((this.hotkeyStatuses || []).map((s) => [s.action, s]));
@@ -303,12 +341,7 @@ export class SettingsController {
     host.innerHTML = HOTKEY_ROWS.map((row) => {
       const val = cfg[row.key];
       const st = statusMap.get(row.key);
-      const isRec = this.recordingAction === row.key;
-      const dispText = isRec
-        ? i18n.tr("Press shortcut")
-        : val
-          ? val
-          : i18n.tr("Not set");
+      const dispText = val || i18n.tr("Not set");
 
       let badge = "";
       if (val && st) {
@@ -324,8 +357,8 @@ export class SettingsController {
 
       return `
         <div class="hk-row">
-          <button type="button" class="btn hk-trigger-btn" data-hk-trigger="${esc(row.key)}">${esc(i18n.tr(row.label))}</button>
-          <button type="button" class="hk-recorder ${isRec ? "recording" : ""} ${val ? "" : "unset"}"
+          <button type="button" class="btn hk-trigger-btn" data-hk-trigger="${esc(row.key)}">${esc(i18n.tr(row.label))} · ${i18n.lang === "zh" ? "测试" : "Test"}</button>
+          <button type="button" class="hk-recorder ${val ? "" : "unset"}"
                   data-hk-record="${esc(row.key)}">${esc(dispText)}</button>
           <button type="button" class="btn hk-clear-btn" data-hk-clear="${esc(row.key)}" ${val ? "" : "disabled"}>${esc(i18n.tr("Clear"))}</button>
           ${badge}
@@ -337,14 +370,10 @@ export class SettingsController {
         try {
           const res = await this.ctx.invoke("trigger_hotkey_action", { action: btn.dataset.hkTrigger });
           if (res && res.reason) {
-            const msg =
-              i18n.lang === "zh" && res.reason === "No recent ally player winrate recorded yet"
-                ? "尚未记录最近的盟友对局胜率"
-                : res.reason;
-            this.ctx.showToast(msg);
+            this._hotkeyFeedback(window.cxlAllyMessage(res.reason, i18n.lang), !res.shown);
           }
         } catch (e) {
-          this.ctx.showToast(String(e));
+          this._hotkeyFeedback(String(e), true);
         }
       });
     });
@@ -352,53 +381,129 @@ export class SettingsController {
     host.querySelectorAll("button[data-hk-record]").forEach((btn) => {
       const action = btn.dataset.hkRecord;
       btn.addEventListener("click", () => {
-        this.recordingAction = this.recordingAction === action ? null : action;
-        this._renderHotkeysRows();
-        if (this.recordingAction === action) {
-          const nextEl = host.querySelector(`button[data-hk-record="${CSS.escape(action)}"]`);
-          if (nextEl) nextEl.focus();
-        }
+        if (this.savingHotkey) return;
+        if (this.recordingAction === action) return this._stopRecording();
+        this._stopRecording();
+        this.recordingAction = action;
+        btn.classList.add("recording");
+        btn.textContent = i18n.tr("Press shortcut");
+        btn.focus();
+        this.ctx.invoke("set_hotkey_recording", { active: true }).catch(() => {
+          this._stopRecording();
+          this._hotkeyFeedback(i18n.lang === "zh" ? "无法开始录入热键" : "Unable to start shortcut capture", true);
+        });
+        this.recordTimer = setTimeout(() => {
+          this._stopRecording();
+          this._hotkeyFeedback(i18n.lang === "zh" ? "没有收到按键，组合可能被系统或其他程序占用" :
+            "No key received. Windows or another app may be using this shortcut.", true);
+        }, 15000);
       });
       btn.addEventListener("keydown", async (ev) => {
         if (this.recordingAction !== action) return;
         ev.preventDefault();
         ev.stopPropagation();
-        if (ev.code === "Escape") {
-          this.recordingAction = null;
-          this._renderHotkeysRows();
+        if (ev.repeat) return;
+        const code = shortcutCode(ev);
+        if (code === "Process") {
+          this._hotkeyFeedback(i18n.lang === "zh" ? "请切换到英文输入状态再录入热键" :
+            "Switch to English input before recording the shortcut.", true);
           return;
         }
-        if (ev.code === "Backspace" || ev.code === "Delete") {
-          this.recordingAction = null;
+        if (code === "Escape") {
+          this._stopRecording();
+          return;
+        }
+        if (code === "Backspace" || code === "Delete") {
           await this._saveHotkey(action, null);
           return;
         }
-        const combo = keyEventToDisplayShortcut(ev);
-        if (!combo) return;
-        this.recordingAction = null;
+        const combo = keyEventToDisplayShortcut(ev, code);
+        if (!combo) {
+          if (!/^(Control|Shift|Alt|Meta)(Left|Right)$/.test(code)) {
+            this._hotkeyFeedback(i18n.lang === "zh" ? "不支持此按键，请换一个组合" :
+              "Unsupported key. Try another shortcut.", true);
+          }
+          return;
+        }
         await this._saveHotkey(action, combo);
       });
       btn.addEventListener("blur", () => {
-        if (this.recordingAction === action) {
-          this.recordingAction = null;
-          this._renderHotkeysRows();
-        }
+        if (this.recordingAction === action) this._stopRecording();
       });
     });
 
     host.querySelectorAll("button[data-hk-clear]").forEach((btn) => {
       btn.addEventListener("click", async () => {
-        this.recordingAction = null;
         await this._saveHotkey(btn.dataset.hkClear, null);
       });
     });
   }
 
+  _stopRecording() {
+    if (!this.recordingAction) return;
+    const action = this.recordingAction;
+    this.recordingAction = null;
+    clearTimeout(this.recordTimer);
+    const btn = document.querySelector("#set-hotkeys-list .recording");
+    if (btn) {
+      btn.classList.remove("recording");
+      btn.textContent = this.ctx.getSettings()?.[action] || this.ctx.i18n.tr("Not set");
+    }
+    this.ctx.invoke("set_hotkey_recording", { active: false }).catch(() => {});
+  }
+
+  _hotkeyFeedback(message, error = false) {
+    const status = document.getElementById("hotkey-feedback");
+    status.hidden = false;
+    status.textContent = message;
+    status.classList.toggle("err", error);
+    this.ctx.showToast(message);
+  }
+
   async _saveHotkey(action, shortcut) {
-    const patch = {};
-    patch[action] = shortcut;
-    await this.ctx.saveSettingsPatch(patch);
-    await this.refreshHotkeyStatuses();
+    const { i18n } = this.ctx;
+    const zh = i18n.lang === "zh";
+    if (this.savingHotkey) {
+      this._hotkeyFeedback(zh ? "正在保存上一个热键，请稍后重试" : "Still saving the previous shortcut. Try again.", true);
+      return false;
+    }
+    this._stopRecording();
+    this.savingHotkey = true;
+    try {
+      const saved = await this.ctx.invoke("sidecar_save_settings", { patch: { [action]: shortcut } });
+      if (saved?.[action] !== shortcut) throw new Error("Binding was not saved");
+      this.ctx.setSettings(saved);
+      await this.refreshHotkeyStatuses();
+      const status = this.hotkeyStatuses.find(s => s.action === action);
+      if (shortcut && (!status?.registered || status.display !== shortcut)) {
+        const duplicate = status?.error === "duplicate";
+        this._hotkeyFeedback(duplicate
+          ? (zh ? "热键组合冲突，请换一个组合" : "Duplicate shortcut. Choose another combination.")
+          : (zh ? "热键已保存，但注册失败。请检查组合是否被占用" :
+              "Shortcut saved but registration failed. Check whether it is already in use."), true);
+        return false;
+      }
+      this._hotkeyFeedback(shortcut
+        ? (zh ? "已保存并注册热键 " : "Saved and registered ") + shortcut
+        : (zh ? "已清除热键" : "Shortcut cleared"));
+      return true;
+    } catch (err) {
+      if (String(err) === "invalid_shortcut") {
+        this._hotkeyFeedback(zh ? "热键组合不合法，请换一个组合" :
+          "Invalid shortcut. Choose another combination.", true);
+        return false;
+      }
+      const conflict = HOTKEY_ROWS.find(r => String(err) === "duplicate:" + r.key);
+      this._hotkeyFeedback(conflict
+        ? (zh ? `热键与「${i18n.tr(conflict.label)}」冲突，未保存` :
+            `Shortcut conflicts with “${i18n.tr(conflict.label)}”. Changes were not saved.`)
+        : (zh ? "热键保存失败，请检查设置文件是否可写" :
+            "Could not save the shortcut. Check write access to Settings.json."), true);
+      return false;
+    } finally {
+      this.savingHotkey = false;
+      this._renderHotkeysRows();
+    }
   }
 
   async resetAllDefaults() {
@@ -473,8 +578,9 @@ export class SettingsController {
 
     // Language
     on("set-language", "change", (e) => {
-      this.ctx.applyLanguage(e.target.value);
-      this.ctx.saveSettingsPatch({ language: e.target.value });
+      const language = e.target.value;
+      this.ctx.applyLanguage(language);
+      this.ctx.saveSettingsPatch({ language });
     });
 
     // Overlay

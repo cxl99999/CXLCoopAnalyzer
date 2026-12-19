@@ -4,6 +4,7 @@ pub mod job;
 pub mod os_dialogs;
 pub mod overlay_win;
 pub mod sidecar;
+mod startup_ui;
 pub mod takeover;
 
 use serde::{Deserialize, Serialize};
@@ -59,6 +60,11 @@ pub struct OverlayState {
     pub active_hotkey: Mutex<String>,
     pub hotkeys: Mutex<BTreeMap<String, Option<String>>>,
     pub hotkey_statuses: Mutex<Vec<Value>>,
+    registering_hotkeys: Mutex<()>,
+    recording_hotkey: AtomicBool,
+    pending_ally: Mutex<Option<Value>>,
+    ally_until: Mutex<Option<Instant>>,
+    prefer_auto: AtomicBool,
     pub pending_payload: Mutex<Option<Value>>,
     pub proto_clicks: AtomicU32,
     pub auto_hide_gen: AtomicU64,
@@ -123,6 +129,11 @@ impl OverlayState {
             active_hotkey: Mutex::new("Ctrl+\\".to_string()),
             hotkeys: Mutex::new(hk_map),
             hotkey_statuses: Mutex::new(Vec::new()),
+            registering_hotkeys: Mutex::new(()),
+            recording_hotkey: AtomicBool::new(false),
+            pending_ally: Mutex::new(None),
+            ally_until: Mutex::new(None),
+            prefer_auto: AtomicBool::new(false),
             pending_payload: Mutex::new(None),
             proto_clicks: AtomicU32::new(0),
             auto_hide_gen: AtomicU64::new(0),
@@ -372,16 +383,50 @@ fn wait_for_overlay_frame(state: &OverlayState, target_seq: u64, timeout: Durati
     true
 }
 
+// A replay and an ally card share a native window but have independent lifetimes.
+// Track committed display changes, not render requests. A failed lookup advances
+// render_seq but must not cancel the only worker that closes a card-only window.
+fn hide_when_idle(app: &AppHandle, state: &OverlayState, generation: u64) {
+    loop {
+        let until = state.ally_until.lock().unwrap();
+        if state.auto_hide_gen.load(Ordering::SeqCst) != generation || *state.visible.lock().unwrap() {
+            return;
+        }
+        let remaining = until.map(|t| t.saturating_duration_since(Instant::now())).unwrap_or_default();
+        if remaining.is_zero() {
+            if let Some(win) = app.get_webview_window("overlay") {
+                let _ = overlay_win::hide_overlay(&win);
+            }
+            return;
+        }
+        drop(until);
+        std::thread::sleep(remaining);
+    }
+}
+
 fn hide_overlay_clean(app: &AppHandle, state: &Arc<OverlayState>) -> Result<(), String> {
-    state.auto_hide_gen.fetch_add(1, Ordering::SeqCst);
-    let hide_seq = state.render_seq.fetch_add(1, Ordering::SeqCst) + 1;
+    hide_replay_layer(app, state, true)
+}
+
+fn hide_replay_layer(app: &AppHandle, state: &Arc<OverlayState>, dismiss_ally: bool) -> Result<(), String> {
+    let generation = state.auto_hide_gen.fetch_add(1, Ordering::SeqCst) + 1;
+    // Order the dismissal and the pending slot together. Cards requested after
+    // this point carry at least hide_seq, even if JS receives the calls reversed.
+    let hide_seq = {
+        let mut until = state.ally_until.lock().unwrap();
+        if dismiss_ally {
+            *until = None;
+            state.pending_ally.lock().unwrap().take();
+        }
+        state.render_seq.fetch_add(1, Ordering::SeqCst) + 1
+    };
     *state.visible.lock().unwrap() = false;
     *state.latest_switch_req.lock().unwrap() = None;
     push_overlay_state_to_main(app, state);
 
     if let Some(win) = app.get_webview_window("overlay") {
         let _ = win.eval(&format!(
-            "if (window.cxlPrepareHide) {{ window.cxlPrepareHide({hide_seq}); }}"
+            "if (window.cxlPrepareHide) {{ window.cxlPrepareHide({hide_seq}, {dismiss_ally}); }}"
         ));
         // Non-blocking waiter: hide the native HWND only AFTER the 500ms ease-in fade-out finishes
         // and only if no newer show superseded this hide request.
@@ -391,13 +436,7 @@ fn hide_overlay_clean(app: &AppHandle, state: &Arc<OverlayState>) -> Result<(), 
             .name(format!("overlay-hide-{hide_seq}"))
             .spawn(move || {
                 let _ = wait_for_overlay_frame(&st_t, hide_seq, Duration::from_millis(1200));
-                if st_t.render_seq.load(Ordering::SeqCst) == hide_seq
-                    && !*st_t.visible.lock().unwrap()
-                {
-                    if let Some(w) = app_t.get_webview_window("overlay") {
-                        let _ = overlay_win::hide_overlay(&w);
-                    }
-                }
+                hide_when_idle(&app_t, &st_t, generation);
             })
             .ok();
     }
@@ -475,17 +514,25 @@ fn render_event_on_overlay_opts(
     let op = *state.opacity.lock().unwrap();
     let rect = current_overlay_rect(state);
 
-    let my_gen = state.auto_hide_gen.fetch_add(1, Ordering::SeqCst) + 1;
-
-    // Commit logical visible state immediately so rapid toggles always alternate cleanly.
-    *state.visible.lock().unwrap() = true;
-    *state.current_hash.lock().unwrap() = Some(replay_hash.to_string());
-    push_overlay_state_to_main(app, state);
-
-    // Reveal the already-transparent (opacity:0) HWND when hidden, or keep it visible during mid-fade reversal.
+    // Do not commit a new generation until the native window can be shown.
+    // Serialize the reveal with the card deadline check in hide_when_idle.
+    let until = state.ally_until.lock().unwrap();
+    if state.render_seq.load(Ordering::SeqCst) != seq {
+        return Ok(json!({ "visible": *state.visible.lock().unwrap(), "stale": true }));
+    }
     if !was_visible || !hwnd_visible {
         overlay_win::show_overlay_no_activate(&win, rect, ct)?;
     }
+    let my_gen = if force_refresh {
+        state.auto_hide_gen.load(Ordering::SeqCst)
+    } else {
+        state.auto_hide_gen.fetch_add(1, Ordering::SeqCst) + 1
+    };
+
+    *state.visible.lock().unwrap() = true;
+    *state.current_hash.lock().unwrap() = Some(replay_hash.to_string());
+    drop(until);
+    push_overlay_state_to_main(app, state);
 
     let payload = json!({
         "init": init_payload,
@@ -504,15 +551,8 @@ fn render_event_on_overlay_opts(
     );
     let _ = win.eval(&js);
 
-    // Wait until WebView2 starts fade-in (or commits instant frame)
-    let wait_ms = if existed { 450 } else { 1500 };
-    let _ = wait_for_overlay_frame(state, seq, Duration::from_millis(wait_ms));
-
-    // If a newer switch or hide arrived while we waited, abort without scheduling auto-hide
-    if state.render_seq.load(Ordering::SeqCst) != seq {
-        return Ok(json!({ "visible": *state.visible.lock().unwrap(), "stale": true }));
-    }
-
+    // Keep the ordered sidecar dispatcher independent of the WebView frame wait.
+    let timeout = Duration::from_millis(if existed { 450 } else { 1500 });
     if let Some(secs) = auto_hide_seconds {
         if secs > 0 {
             let app_t = app.clone();
@@ -520,15 +560,24 @@ fn render_event_on_overlay_opts(
             std::thread::Builder::new()
                 .name(format!("overlay-autohide-{my_gen}"))
                 .spawn(move || {
+                    let _ = wait_for_overlay_frame(&st_t, seq, timeout);
+                    if st_t.auto_hide_gen.load(Ordering::SeqCst) != my_gen {
+                        return;
+                    }
                     std::thread::sleep(Duration::from_secs(secs as u64));
                     if st_t.auto_hide_gen.load(Ordering::SeqCst) == my_gen {
-                        let _ = hide_overlay_clean(&app_t, &st_t);
+                        let _ = hide_replay_layer(&app_t, &st_t, false);
                         sidecar::append_startup_log(&format!(
                             "overlay.auto_hidden gen={my_gen} after_s={secs}"
                         ));
                     }
                 })
                 .ok();
+        }
+    } else {
+        let _ = wait_for_overlay_frame(state, seq, timeout);
+        if state.render_seq.load(Ordering::SeqCst) != seq {
+            return Ok(json!({ "visible": *state.visible.lock().unwrap(), "stale": true }));
         }
     }
 
@@ -603,6 +652,16 @@ fn render_and_show_replay_overlay(
     render_event_on_overlay_with_seq(app, state, event, replay_hash, None, Some(seq))
 }
 
+fn shortcut_target(state: &OverlayState) -> Option<String> {
+    let auto = state.last_auto_hash.lock().unwrap().clone();
+    let selected = state.selected_hash.lock().unwrap().clone();
+    if state.prefer_auto.load(Ordering::SeqCst) {
+        auto.or(selected)
+    } else {
+        selected.or(auto)
+    }
+}
+
 fn toggle_overlay_for_hash(
     app: &AppHandle,
     state: &Arc<OverlayState>,
@@ -611,18 +670,107 @@ fn toggle_overlay_for_hash(
 ) -> Result<Value, String> {
     let visible = *state.visible.lock().unwrap();
     let current = state.current_hash.lock().unwrap().clone();
-    let target = requested_hash
-        .or_else(|| state.selected_hash.lock().unwrap().clone())
-        .or_else(|| state.last_auto_hash.lock().unwrap().clone())
-        .or_else(|| current.clone());
-
-    if visible && (target.is_none() || target == current) {
+    let card_only = !visible && requested_hash.is_none()
+        && state.ally_until.lock().unwrap().is_some_and(|t| t > Instant::now());
+    if card_only || (visible && (requested_hash.is_none() || requested_hash == current)) {
         hide_overlay_clean(app, state)?;
         return Ok(json!({ "visible": false, "hash": current }));
     }
 
+    let target = requested_hash.or_else(|| shortcut_target(state)).or(current);
     let hash = target.ok_or_else(|| "No replay selected to display on overlay".to_string())?;
     render_and_show_replay_overlay(app, state, sidecar_mgr, &hash)
+}
+
+fn show_ally_summary(app: &AppHandle, state: &Arc<OverlayState>, data: &Value) -> Result<(), String> {
+    let win = ensure_overlay_window(app, "assets/overlay.html")?;
+    let init = state.build_init_payload();
+    {
+        let mut until = state.ally_until.lock().unwrap();
+        *until = Some(Instant::now() + Duration::from_secs(13));
+        *state.pending_ally.lock().unwrap() = Some(json!({
+            "init": init,
+            "playerEvent": true,
+            "renderSeq": state.render_seq.load(Ordering::SeqCst),
+            "data": data,
+        }));
+    }
+    // A newly created WebView may still be navigating. It also drains this slot on load.
+    let _ = win.eval("window.cxlTakePendingAlly?.()");
+    let ct = *state.click_through.lock().unwrap();
+    overlay_win::show_overlay_no_activate(&win, current_overlay_rect(state), ct)?;
+    if !*state.visible.lock().unwrap() {
+        let generation = state.auto_hide_gen.load(Ordering::SeqCst);
+        let app = app.clone();
+        let state = Arc::clone(state);
+        std::thread::spawn(move || hide_when_idle(&app, &state, generation));
+    }
+    Ok(())
+}
+
+// Two local perspectives can change which file represents an existing match.
+fn update_navigation(list: &mut Vec<String>, old: Option<&str>, new: &str, insert: Option<usize>) {
+    let previous = old.filter(|h| *h != new);
+    if let Some(index) = list.iter().position(|h| Some(h.as_str()) == previous) {
+        list[index] = new.to_string();
+        let mut i = 0;
+        list.retain(|h| {
+            let keep = h != new || i == index;
+            i += 1;
+            keep
+        });
+    } else if let Some(index) = insert {
+        list.retain(|h| h != new);
+        list.insert(index.min(list.len()), new.to_string());
+    }
+}
+
+fn reconcile_hash(state: &OverlayState, ev: &Value, hash: &str, insert: Option<usize>) {
+    let previous = ev.get("prev_hash").and_then(Value::as_str);
+    update_navigation(&mut state.ordered_local_hashes.lock().unwrap(), previous, hash, insert);
+    if let Some(old) = previous.filter(|h| *h != hash) {
+        for slot in [&state.selected_hash, &state.current_hash, &state.last_auto_hash] {
+            let mut value = slot.lock().unwrap();
+            if value.as_deref() == Some(old) {
+                *value = Some(hash.to_string());
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn replacing_a_representative_preserves_its_position() {
+    let mut list = vec!["a".into(), "b".into(), "c".into()];
+    update_navigation(&mut list, Some("b"), "d", Some(0));
+    assert_eq!(list, ["a", "d", "c"]);
+    update_navigation(&mut list, Some("c"), "a", None);
+    assert_eq!(list, ["d", "a"]);
+    update_navigation(&mut list, None, "e", Some(1));
+    assert_eq!(list, ["d", "e", "a"]);
+}
+
+// A library snapshot contains updated stats but no live session information.
+fn retain_live_fields(fresh: &mut Value, current: &Value) {
+    if current["newReplay"] == true && fresh.is_object() {
+        for key in ["newReplay", "Victory", "Defeat", "fastest"] {
+            if let Some(value) = current.get(key) {
+                fresh[key] = value.clone();
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn live_refresh_preserves_record_and_session_only_for_live_replays() {
+    let live = json!({"newReplay":true,"Victory":1,"Defeat":0,"fastest":true,"mainkills":4});
+    let mut updated = json!({"mainkills":12});
+    retain_live_fields(&mut updated, &live);
+    assert_eq!(updated, json!({"newReplay":true,"Victory":1,"Defeat":0,"fastest":true,"mainkills":12}));
+    let mut history = json!({"mainkills":12});
+    retain_live_fields(&mut history, &json!({"Victory":1}));
+    assert_eq!(history, json!({"mainkills":12}));
 }
 
 fn handle_sidecar_event(
@@ -645,17 +793,18 @@ fn handle_sidecar_event(
                 .unwrap_or("")
                 .to_string();
 
-            if !hash.is_empty() {
+            // An overlay-only map has no library entry to navigate to later.
+            if !hash.is_empty() && replay_row.get("hash").and_then(Value::as_str).is_some() {
                 *state.last_auto_hash.lock().unwrap() = Some(hash.clone());
-                let mut list = state.ordered_local_hashes.lock().unwrap();
-                list.retain(|h| h != &hash);
-                list.insert(0, hash.clone());
+                state.prefer_auto.store(true, Ordering::SeqCst);
+                reconcile_hash(state, &ev, &hash, Some(0));
             }
 
             let _ = app.emit(
                 "games:new_replay",
                 json!({
                     "replay": replay_row,
+                    "prev_hash": ev.get("prev_hash"),
                     "counts": counts,
                     "session_games": session_games,
                 }),
@@ -702,34 +851,7 @@ fn handle_sidecar_event(
             let force_hide = *state.force_hide_overlay.lock().unwrap();
             if show_pw && !force_hide {
                 if let Some(data) = ev.get("data") {
-                    if let Ok(win) = ensure_overlay_window(app, "assets/overlay.html") {
-                        let ct = *state.click_through.lock().unwrap();
-                        let rect = current_overlay_rect(state);
-                        let payload_str = serde_json::to_string(&json!({
-                            "init": state.build_init_payload(),
-                            "playerEvent": true,
-                            "data": data,
-                        }))
-                        .unwrap_or_default();
-                        let _ = win.eval(&format!(
-                            "if (window.cxlRenderPlayerWinrates) {{ window.cxlRenderPlayerWinrates({payload_str}); }}"
-                        ));
-                        let was_visible = *state.visible.lock().unwrap();
-                        let _ = overlay_win::show_overlay_no_activate(&win, rect, ct);
-                        if !was_visible {
-                            let my_gen = state.auto_hide_gen.fetch_add(1, Ordering::SeqCst) + 1;
-                            let app_t = app.clone();
-                            let st_t = Arc::clone(state);
-                            std::thread::spawn(move || {
-                                std::thread::sleep(Duration::from_secs(13));
-                                if st_t.auto_hide_gen.load(Ordering::SeqCst) == my_gen && !*st_t.visible.lock().unwrap() {
-                                    if let Some(w) = app_t.get_webview_window("overlay") {
-                                        let _ = overlay_win::hide_overlay(&w);
-                                    }
-                                }
-                            });
-                        }
-                    }
+                    let _ = show_ally_summary(app, state, data);
                 }
             }
         }
@@ -742,24 +864,41 @@ fn handle_sidecar_event(
                 .and_then(|v| v.as_str())
                 .unwrap_or("")
                 .to_string();
+            if !updated_hash.is_empty() {
+                let insert = ev.get("startup_import").and_then(Value::as_bool).unwrap_or(false)
+                    .then(|| ev.get("local_index").and_then(Value::as_u64).unwrap_or(0) as usize);
+                reconcile_hash(state, &ev, &updated_hash, insert);
+            }
             let _ = app.emit("games:updated", &ev);
             if !updated_hash.is_empty() {
-                // Invalidate cached overlay payload for this hash so next show uses the updated kills
-                {
-                    let mut guard = state.pending_payload.lock().unwrap();
-                    let matches = guard
-                        .as_ref()
-                        .and_then(|p| p.get("event"))
-                        .and_then(|e| e.get("hash"))
-                        .and_then(|v| v.as_str())
-                        == Some(updated_hash.as_str());
-                    if matches {
-                        *guard = None;
-                    }
-                }
-                // If overlay is currently showing this exact replay, seamlessly refresh it in-place
+                let previous = ev.get("prev_hash").and_then(Value::as_str);
+                let is_copy = ev["startup_import"] == true && previous.is_some();
                 let should_refresh_overlay = *state.visible.lock().unwrap()
                     && state.current_hash.lock().unwrap().as_deref() == Some(updated_hash.as_str());
+                {
+                    let mut guard = state.pending_payload.lock().unwrap();
+                    if let Some(event) = guard.as_mut().and_then(|p| p.get_mut("event")) {
+                        let hash = event["hash"].as_str();
+                        if hash == Some(&updated_hash) || (hash.is_some() && hash == previous) {
+                            if is_copy || should_refresh_overlay {
+                                event["hash"] = json!(updated_hash);
+                            } else {
+                                *guard = None;
+                            }
+                        }
+                    }
+                }
+                // A second local perspective is a navigation change only. Replaying
+                // the library entry here would also swap the two local commanders.
+                if is_copy {
+                    if let Some(old) = previous.filter(|old| *old != updated_hash) {
+                        if let Some(win) = app.get_webview_window("overlay") {
+                            let pair = json!([old, updated_hash]);
+                            let _ = win.eval(&format!("window.cxlRebindReplay?.(...{pair});"));
+                        }
+                    }
+                    return;
+                }
                 if should_refresh_overlay {
                     let app_r = app.clone();
                     let st_r = Arc::clone(state);
@@ -768,13 +907,25 @@ fn handle_sidecar_event(
                     std::thread::Builder::new()
                         .name("overlay-live-refresh".to_string())
                         .spawn(move || {
-                            if let Ok(fresh_ev) = sc_r.call("get_overlay_event", json!({ "hash": h_r })) {
+                            if let Ok(mut fresh_ev) = sc_r.call("get_overlay_event", json!({ "hash": h_r })) {
                                 if *st_r.visible.lock().unwrap()
                                     && st_r.current_hash.lock().unwrap().as_deref() == Some(h_r.as_str())
                                 {
-                                    let _ = render_event_on_overlay_opts(
-                                        &app_r, &st_r, fresh_ev, &h_r, None, None, true,
-                                    );
+                                    let seq = st_r.render_seq.load(Ordering::SeqCst);
+                                    if let Some(payload) = st_r.pending_payload.lock().unwrap().as_ref() {
+                                        let current = &payload["event"];
+                                        if current["hash"].as_str() == Some(&h_r) {
+                                            retain_live_fields(&mut fresh_ev, current);
+                                        }
+                                    }
+                                    // A switch or hide issued during the refresh wins.
+                                    if let Ok(previous) = st_r.render_seq.compare_exchange(
+                                        seq, seq + 1, Ordering::SeqCst, Ordering::SeqCst,
+                                    ) {
+                                        let _ = render_event_on_overlay_opts(
+                                            &app_r, &st_r, fresh_ev, &h_r, None, Some(previous + 1), true,
+                                        );
+                                    }
                                 }
                             }
                         })
@@ -835,6 +986,13 @@ async fn sidecar_get_games(
                 .filter(|g| g.get("archived") == Some(&Value::Bool(false)))
                 .filter_map(|g| g.get("hash").and_then(|h| h.as_str()).map(|s| s.to_string()))
                 .collect();
+            let available = |h: &String| arr.iter().any(|g| g["hash"].as_str() == Some(h.as_str()));
+            for slot in [&st.selected_hash, &st.last_auto_hash, &st.current_hash] {
+                let mut value = slot.lock().unwrap();
+                if value.as_ref().is_some_and(|h| !available(h)) {
+                    *value = None;
+                }
+            }
             if st.selected_hash.lock().unwrap().is_none() {
                 if let Some(first) = local_hashes.first().cloned().or_else(|| {
                     arr.first()
@@ -992,6 +1150,9 @@ async fn sidecar_save_settings(
         .map(|o| HOTKEY_KEYS.iter().any(|k| o.contains_key(*k)))
         .unwrap_or(false);
     tauri::async_runtime::spawn_blocking(move || {
+        if touches_hotkeys {
+            validate_hotkey_patch(&st, &patch)?;
+        }
         let res = sc.call("save_settings", patch)?;
         st.apply_settings_json(&res);
 
@@ -1065,6 +1226,11 @@ async fn apply_hotkeys(
     tauri::async_runtime::spawn_blocking(move || Ok(register_all_hotkeys(&app, &st, &sc)))
         .await
         .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn set_hotkey_recording(state: tauri::State<'_, Arc<OverlayState>>, active: bool) {
+    state.recording_hotkey.store(active, Ordering::SeqCst);
 }
 
 #[tauri::command]
@@ -1256,6 +1422,7 @@ fn set_selected_replay(
     hash: String,
 ) {
     *state.selected_hash.lock().unwrap() = Some(hash.clone());
+    state.prefer_auto.store(false, Ordering::SeqCst);
     // Prioritize this game in the background kill-backfill queue (non-blocking)
     let sc = Arc::clone(sidecar_mgr.inner());
     std::thread::Builder::new()
@@ -1278,6 +1445,7 @@ fn overlay_frame_ready(state: tauri::State<'_, Arc<OverlayState>>, seq: u64) {
 #[tauri::command]
 fn switch_overlay_replay(state: tauri::State<'_, Arc<OverlayState>>, hash: String) -> Result<Value, String> {
     *state.selected_hash.lock().unwrap() = Some(hash.clone());
+    state.prefer_auto.store(false, Ordering::SeqCst);
     if !*state.visible.lock().unwrap() {
         return Ok(json!({ "queued": false, "visible": false }));
     }
@@ -1285,6 +1453,26 @@ fn switch_overlay_replay(state: tauri::State<'_, Arc<OverlayState>>, hash: Strin
     *state.latest_switch_req.lock().unwrap() = Some((seq, hash));
     state.switch_cv.notify_one();
     Ok(json!({ "queued": true, "seq": seq }))
+}
+
+#[tauri::command]
+async fn show_replay_ally_summary(
+    app: AppHandle,
+    state: tauri::State<'_, Arc<OverlayState>>,
+    sidecar_mgr: tauri::State<'_, Arc<sidecar::SidecarManager>>,
+    hash: String,
+) -> Result<(), String> {
+    let st = Arc::clone(state.inner());
+    let sc = Arc::clone(sidecar_mgr.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        let result = sc.call("get_replay_ally_summary", json!({ "hash": hash }))?;
+        let data = result.get("data").filter(|v| v.is_object()).ok_or_else(|| {
+            result.get("reason").and_then(Value::as_str).unwrap_or("unavailable").to_owned()
+        })?;
+        show_ally_summary(&app, &st, data)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -1297,6 +1485,7 @@ async fn show_replay_overlay(
     let st = Arc::clone(state.inner());
     let sc = Arc::clone(sidecar_mgr.inner());
     *st.selected_hash.lock().unwrap() = Some(hash.clone());
+    st.prefer_auto.store(false, Ordering::SeqCst);
     tauri::async_runtime::spawn_blocking(move || {
         toggle_overlay_for_hash(&app, &st, &sc, Some(hash))
     })
@@ -1497,13 +1686,24 @@ fn open_external_url(url: String) -> Result<(), String> {
     sidecar::open_url_external(&url)
 }
 
+// Window close, tray and page commands can run on the WebView's event thread.
+// Keep that thread responsive while Python flushes outstanding replay batches.
+fn request_app_exit(app: &AppHandle, manager: &Arc<sidecar::SidecarManager>) {
+    let app = app.clone();
+    let manager = Arc::clone(manager);
+    tauri::async_runtime::spawn_blocking(move || {
+        if manager.shutdown() {
+            app.exit(0);
+        }
+    });
+}
+
 #[tauri::command]
 fn quit_app(
     app: AppHandle,
     sidecar_mgr: tauri::State<'_, Arc<sidecar::SidecarManager>>,
 ) {
-    sidecar_mgr.shutdown();
-    app.exit(0);
+    request_app_exit(&app, sidecar_mgr.inner());
 }
 
 #[tauri::command]
@@ -1518,6 +1718,11 @@ fn mark_first_frame(
         "ui.first_frame games={} dom_ms={:.1} first_frame_ms={:.1}",
         games_count, dom_ms, first_frame_ms
     ));
+}
+
+#[tauri::command]
+fn overlay_take_pending_ally(state: tauri::State<'_, Arc<OverlayState>>) -> Option<Value> {
+    state.pending_ally.lock().unwrap().take()
 }
 
 #[tauri::command]
@@ -1726,7 +1931,7 @@ fn setup_tray(app: &AppHandle, state: Arc<OverlayState>, sidecar_mgr: Arc<sideca
 
     let mut tray_builder = TrayIconBuilder::with_id("cxl_coop_tray")
         .menu(&menu)
-        .tooltip("CXL Coop Analyzer · 2026.12.14");
+        .tooltip("CXL Coop Analyzer · 2026.12.19.2");
     if let Some(icon) = app.default_window_icon() {
         tray_builder = tray_builder.icon(icon.clone());
     }
@@ -1750,10 +1955,7 @@ fn setup_tray(app: &AppHandle, state: Arc<OverlayState>, sidecar_mgr: Arc<sideca
                     let _ = toggle_overlay_for_hash(&app_c, &st_c, &sc_c, None);
                 });
             }
-            "tray_quit" => {
-                sidecar_menu.shutdown();
-                app_h.exit(0);
-            }
+            "tray_quit" => request_app_exit(app_h, &sidecar_menu),
             _ => {}
         })
         .on_tray_icon_event(|tray, ev| {
@@ -1871,7 +2073,36 @@ fn normalize_shortcut_to_tauri(display: &str) -> Result<String, String> {
     if !has_main_key {
         return Err("Missing key".to_string());
     }
+    // Canonical order also makes aliases and reordered modifiers collide.
+    let key = parts.pop().unwrap();
+    parts.sort();
+    parts.dedup();
+    parts.push(key);
     Ok(parts.join("+"))
+}
+
+fn validate_hotkey_patch(state: &OverlayState, patch: &Value) -> Result<(), String> {
+    let mut proposed = state.hotkeys.lock().unwrap().clone();
+    for action in HOTKEY_KEYS {
+        if let Some(value) = patch.get(action) {
+            proposed.insert(action.into(), value.as_str().map(str::to_owned));
+        }
+    }
+    for action in HOTKEY_KEYS {
+        let Some(display) = patch.get(action).and_then(Value::as_str) else { continue };
+        if display.trim().is_empty() {
+            continue;
+        }
+        let spec = normalize_shortcut_to_tauri(display).map_err(|_| "invalid_shortcut".to_string())?;
+        for (other, configured) in &proposed {
+            if other != action
+                && configured.as_deref().and_then(|s| normalize_shortcut_to_tauri(s).ok()).as_ref() == Some(&spec)
+            {
+                return Err(format!("duplicate:{other}"));
+            }
+        }
+    }
+    Ok(())
 }
 
 fn execute_hotkey_action(
@@ -1883,12 +2114,7 @@ fn execute_hotkey_action(
     match action {
         "hotkey_show/hide" => toggle_overlay_for_hash(app, state, sidecar_mgr, None),
         "hotkey_show" => {
-            let target = state
-                .selected_hash
-                .lock()
-                .unwrap()
-                .clone()
-                .or_else(|| state.last_auto_hash.lock().unwrap().clone())
+            let target = shortcut_target(state)
                 .or_else(|| state.current_hash.lock().unwrap().clone())
                 .or_else(|| state.ordered_local_hashes.lock().unwrap().first().cloned());
             let hash = target.ok_or_else(|| "No replay available to display".to_string())?;
@@ -1917,28 +2143,20 @@ fn execute_hotkey_action(
             };
             let target_hash = list[next_idx].clone();
             *state.selected_hash.lock().unwrap() = Some(target_hash.clone());
+            state.prefer_auto.store(false, Ordering::SeqCst);
             render_and_show_replay_overlay(app, state, sidecar_mgr, &target_hash)
         }
         "hotkey_winrates" => {
-            let res = sidecar_mgr.call("get_last_player_winrates", json!({}))?;
-            let data = res.get("data").cloned().unwrap_or(Value::Null);
-            if data.is_null() {
-                return Ok(json!({ "shown": false, "reason": "No recent ally player winrate recorded yet" }));
+            let res = sidecar_mgr.call("get_last_player_winrates", json!({}))
+                .unwrap_or_else(|_| json!({"reason": "engine_unavailable"}));
+            if let Some(data) = res.get("data").filter(|d| d.is_object()) {
+                show_ally_summary(app, state, data)?;
+                let first = data.get("n").and_then(Value::as_u64) == Some(0);
+                return Ok(json!({ "shown": true, "reason": if first { "no_history" } else { "ok" } }));
             }
-            let win = ensure_overlay_window(app, "assets/overlay.html")?;
-            let ct = *state.click_through.lock().unwrap();
-            let rect = current_overlay_rect(state);
-            let payload_str = serde_json::to_string(&json!({
-                "init": state.build_init_payload(),
-                "playerEvent": true,
-                "data": data,
-            }))
-            .unwrap_or_default();
-            let _ = win.eval(&format!(
-                "if (window.cxlRenderPlayerWinrates) {{ window.cxlRenderPlayerWinrates({payload_str}); }}"
-            ));
-            overlay_win::show_overlay_no_activate(&win, rect, ct)?;
-            Ok(json!({ "shown": true }))
+            let reason = res.get("reason").and_then(Value::as_str).unwrap_or("not_started");
+            show_ally_summary(app, state, &json!({ "n": 0, "reason": reason }))?;
+            Ok(json!({ "shown": false, "reason": reason }))
         }
         _ => Err(format!("Unknown hotkey action: {action}")),
     }
@@ -1949,6 +2167,7 @@ fn register_all_hotkeys(
     state: &Arc<OverlayState>,
     sidecar_mgr: &Arc<sidecar::SidecarManager>,
 ) -> Vec<Value> {
+    let _registration = state.registering_hotkeys.lock().unwrap();
     let _ = app.global_shortcut().unregister_all();
     let env_override = std::env::var("CXL_WV2_HOTKEY").ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
     let hk_snapshot = state.hotkeys.lock().unwrap().clone();
@@ -2027,16 +2246,25 @@ fn register_all_hotkeys(
         }
 
         let action_owned = key.to_string();
+        let binding = display_txt.clone();
         let st_cb = Arc::clone(state);
         let sc_cb = Arc::clone(sidecar_mgr);
         match app.global_shortcut().on_shortcut(spec.as_str(), move |app_h, _shortcut, event| {
             if event.state == ShortcutState::Pressed {
+                // Windows consumes registered chords before WebView2 can send
+                // keydown. Route them to the active recorder, not the action.
+                if st_cb.recording_hotkey.swap(false, Ordering::SeqCst) {
+                    let _ = app_h.emit("hotkeys:captured", &binding);
+                    return;
+                }
                 let app_clone = app_h.clone();
                 let st = Arc::clone(&st_cb);
                 let sc = Arc::clone(&sc_cb);
                 let act = action_owned.clone();
                 std::thread::spawn(move || {
-                    let _ = execute_hotkey_action(&app_clone, &st, &sc, &act);
+                    if execute_hotkey_action(&app_clone, &st, &sc, &act).is_err() {
+                        let _ = app_clone.emit("hotkeys:failed", &act);
+                    }
                 });
             }
         }) {
@@ -2066,10 +2294,6 @@ fn register_all_hotkeys(
     *state.hotkey_statuses.lock().unwrap() = statuses.clone();
     let _ = app.emit("hotkeys:updated", &statuses);
     statuses
-}
-
-fn setup_global_hotkey(app: &AppHandle, state: Arc<OverlayState>, sidecar_mgr: Arc<sidecar::SidecarManager>) {
-    register_all_hotkeys(app, &state, &sidecar_mgr);
 }
 
 fn spawn_qa_rpc_loop(
@@ -2297,8 +2521,9 @@ fn spawn_qa_rpc_loop(
                     };
                     let _ = writeln!(stdout, "{}", serde_json::to_string(&resp).unwrap());
                     let _ = stdout.flush();
-                    sidecar_mgr.shutdown();
-                    app.exit(0);
+                    if sidecar_mgr.shutdown() {
+                        app.exit(0);
+                    }
                     return Ok(json!({ "bye": true }));
                 }
                 other => Err(format!("Unknown QA RPC method: {other}")),
@@ -2311,8 +2536,9 @@ fn spawn_qa_rpc_loop(
             let _ = writeln!(stdout, "{}", serde_json::to_string(&resp).unwrap());
             let _ = stdout.flush();
         }
-        sidecar_mgr.shutdown();
-        app.exit(0);
+        if sidecar_mgr.shutdown() {
+            app.exit(0);
+        }
     });
 }
 
@@ -2351,6 +2577,7 @@ pub fn run() {
             sidecar_save_settings,
             sidecar_reset_settings,
             apply_hotkeys,
+            set_hotkey_recording,
             get_hotkey_statuses,
             trigger_hotkey_action,
             reset_overlay_window,
@@ -2366,6 +2593,7 @@ pub fn run() {
             overlay_frame_ready,
             switch_overlay_replay,
             show_replay_overlay,
+            show_replay_ally_summary,
             show_replay_file_overlay,
             overlay_show,
             overlay_hide,
@@ -2383,6 +2611,7 @@ pub fn run() {
             quit_app,
             mark_first_frame,
             overlay_take_pending,
+            overlay_take_pending_ally,
             proto_report_click,
         ]);
 
@@ -2402,12 +2631,10 @@ pub fn run() {
             if window.label() == "main" {
                 if let WindowEvent::CloseRequested { api, .. } = event {
                     let to_tray = !direct_exit && *state_win.minimize_to_tray.lock().unwrap();
-                    if to_tray {
-                        api.prevent_close();
-                        let _ = window.hide();
-                    } else {
-                        sidecar_win.shutdown();
-                        window.app_handle().exit(0);
+                    api.prevent_close();
+                    let _ = window.hide();
+                    if !to_tray {
+                        request_app_exit(window.app_handle(), &sidecar_win);
                     }
                 }
             }
@@ -2416,8 +2643,17 @@ pub fn run() {
             // Create the main window ourselves so its WebView2 profile lives in our data dir.
             // Without an explicit data_directory, Tauri creates an empty %LOCALAPPDATA%\<identifier> folder.
             if app.get_webview_window("main").is_none() {
-                if let Some(main_cfg) = app.config().app.windows.iter().find(|w| w.label == "main").cloned() {
+                if let Some(mut main_cfg) = app.config().app.windows.iter().find(|w| w.label == "main").cloned() {
+                    // Desktop QA must target its own window when a regular instance is open.
+                    if isolated_test && qa_rpc {
+                        main_cfg.title = format!("CXL Coop Analyzer QA {}", std::process::id());
+                    }
+                    let initial = startup_ui::load(&sidecar::app_data_dir().join("Settings.json"));
+                    if initial["dark_theme"] == false {
+                        main_cfg.background_color = Some(tauri::window::Color(247, 247, 245, 255));
+                    }
                     tauri::WebviewWindowBuilder::from_config(app.handle(), &main_cfg)?
+                        .initialization_script(format!("window.__cxlInitial = {initial};"))
                         .data_directory(sidecar::app_data_dir().join("webview2"))
                         .build()?;
                 }
@@ -2442,22 +2678,47 @@ pub fn run() {
                 let st_warm = Arc::clone(&state_setup);
                 let app_warm = app.handle().clone();
                 std::thread::spawn(move || {
-                    if sc_warm.ensure_started().is_ok() {
-                        if let Ok(cfg) = sc_warm.call("get_settings", json!({})) {
-                            st_warm.apply_settings_json(&cfg);
-                            register_all_hotkeys(&app_warm, &st_warm, &sc_warm);
-                            if !bench_mode && *st_warm.start_minimized.lock().unwrap() {
-                                if let Some(w) = app_warm.get_webview_window("main") {
-                                    let _ = w.minimize();
+                    let mut using_defaults = false;
+                    let cfg = loop {
+                        if sc_warm.is_closing() {
+                            return;
+                        }
+                        let settings = sc_warm.ensure_started()
+                            .and_then(|_| sc_warm.call("get_settings", json!({})));
+                        if sc_warm.is_closing() {
+                            return;
+                        }
+                        match settings {
+                            Ok(cfg) => break cfg,
+                            Err(_) => {
+                                // Keep the default toggle usable while startup is retried.
+                                if !using_defaults {
+                                    sidecar::append_startup_log("hotkey.defaults settings unavailable");
+                                    register_all_hotkeys(&app_warm, &st_warm, &sc_warm);
+                                    using_defaults = true;
                                 }
+                                std::thread::sleep(sidecar::STARTUP_RETRY);
                             }
+                        }
+                    };
+                    st_warm.apply_settings_json(&cfg);
+                    register_all_hotkeys(&app_warm, &st_warm, &sc_warm);
+                    if !bench_mode && !gate_c_rpc
+                        && cfg.get("start_with_windows").and_then(Value::as_bool) == Some(true)
+                    {
+                        if let Err(e) = os_dialogs::refresh_startup_path() {
+                            sidecar::append_startup_log(&format!("autostart.refresh_failed {e}"));
+                        }
+                    }
+                    if !bench_mode && *st_warm.start_minimized.lock().unwrap() {
+                        if let Some(w) = app_warm.get_webview_window("main") {
+                            let _ = w.minimize();
                         }
                     }
                 });
                 // Overlay WebView2 is created lazily on first show/hotkey to minimize idle RAM and cold-start time.
                 spawn_overlay_switch_worker(app.handle().clone(), Arc::clone(&state_setup), Arc::clone(&sidecar_setup));
                 let _ = setup_tray(app.handle(), Arc::clone(&state_setup), Arc::clone(&sidecar_setup));
-                setup_global_hotkey(app.handle(), Arc::clone(&state_setup), Arc::clone(&sidecar_setup));
                 if qa_rpc {
                     spawn_qa_rpc_loop(app.handle().clone(), Arc::clone(&state_setup), Arc::clone(&sidecar_setup));
                 }

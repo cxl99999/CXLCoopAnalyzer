@@ -53,7 +53,13 @@ export const UI_ZH = {
   "Interactive": "可交互",
   "Chat": "聊天",
   "Chat log": "聊天记录",
-  "No chat messages": "没有聊天消息",
+  "Ally info": "队友信息",
+  "Select a game to view ally info.": "请先选择一局游戏",
+  "Both players are local accounts.": "双方都是本机账号",
+  "Neither player is a local account.": "双方都不是本机账号",
+  "This is not a two-player co-op game.": "这不是双人合作对局",
+  "Ally info is unavailable for this game.": "这局暂无可用的队友信息",
+  "Could not display ally info.": "无法显示队友信息，请稍后重试",
   "NA": "北美",
   "EU": "欧洲",
   "KR": "韩国",
@@ -155,13 +161,10 @@ export const UI_ZH = {
 
   // Weeklies page
   "Search weekly names": "搜索每周突变名称",
-  "Completed": "通关难度",
-  "Incomplete": "未完成",
   "Weekly Completed": "已完成",
   "Completed": "已完成",
   "Incomplete": "未完成",
-  "Mutation": "突变名称",
-  "Mutators": "突变因子",
+  "Mutation name": "突变名称",
   "Search weeklies": "搜索周常名称、别名、地图或突变因子…",
   "Weeklies completed": "已完成每周突变",
   "Highest completed": "最高完成难度",
@@ -199,10 +202,10 @@ export const UI_ZH = {
   "Minimize to tray": "最小化到托盘",
   "Enable logging": "启用日志",
   "Dark theme": "深色主题",
-  "Auto-fill kill data": "自动补全击杀数据",
+  "Auto-fill kills and ally stats": "自动补全击杀和队友数据",
   "No replay file; kill data unavailable": "无本地录像文件，无法统计击杀数",
   "Both players had 0 kills; no kill share": "本局双方击杀数均为 0，无击杀占比",
-  "Analyzing replay to fill kill data…": "正在后台解析录像以补全击杀数据…",
+  "Analyzing replay to fill kill data…": "正在后台解析录像以补全击杀和队友数据…",
   "Not yet fully analyzed (select or enable auto-fill)": "尚未完成完整解析（选中该局或开启自动补全即可获取）",
   "Duration": "自动隐藏时长",
   "Monitor": "显示器",
@@ -217,7 +220,7 @@ export const UI_ZH = {
   "Follow Windows setting": "跟随 Windows 设置",
   "Off": "关闭",
   "Show session stats": "显示本次会话统计",
-  "Show player winrates and notes": "显示玩家胜率和备注",
+  "Show ally summary and notes": "显示队友摘要和备注",
   "Fast expand hints": "快速扩张提示",
   "Hide masteries on overlay": "在叠加层隐藏精通",
   "When on, the overlay does not show either player's mastery points": "开启后叠加层不显示双方的精通点数",
@@ -269,7 +272,6 @@ export const UI_ZH = {
   "Maintenance": "维护与诊断",
   "Close": "关闭",
   "Refresh": "刷新",
-  "Chat log": "聊天记录",
   "No chat messages": "本局录像中没有聊天记录",
   "Forked from Maguro's SCO": "基于 Maguro 的 SCO",
   "English": "英语",
@@ -346,11 +348,12 @@ export class I18n {
     if (key === "Search placeholder") return "Map, mutator, weekly, player or commander";
     if (key === "Overlay interaction") return "Click-through mode (pass clicks to underlying game)";
     if (key === "Click-through hint") return "When click-through is enabled, mouse input passes straight through to the game below; switch to interactive to scroll unit tables.";
-    if (key === "Screenshot hint") return "Captures the live WebView2 overlay surface via CDP with true per-pixel RGBA alpha transparency.";
+    if (key === "Screenshot hint") return "Capture the current overlay with a transparent background, without blank screenshots.";
     if (key === "Prestige popularity note") return "Prestige popularity is measured only after the patch introduced them.";
     if (key === "Ally freq note") return "* Frequency has been corrected for your commander preferences.";
     if (key === "Mind control note") return "* Kills from mind-controlled units are counted towards casters.";
     if (key === "Full analysis desc") return "Run full analysis to get more accurate game lengths and APM, and see additional statistics related to player and unit kills, bonus objectives and other.";
+    if (key === "Mutation name") return "Mutation";
     if (key === "Weekly Completed") return "Completed";
     if (key === "Search weeklies") return "Search mutation name, alias, map, or mutator…";
     if (key === "Highest completed") return "Completed";

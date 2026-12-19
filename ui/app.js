@@ -176,7 +176,10 @@ function matchesSearch(g, q) {
     i18n.weeklyTitle(g.weekly_title),
     ...(g.mutators || []),
     ...(g.mutators || []).map((m) => i18n.mutatorName(m)),
-    g.date,
+    g.date, fullDate(g.date),
+    i18n.difficultyLabel(g), g.ext_difficulty,
+    g.plus_level > 0 ? "Brutal+ " + g.plus_level : g.plus_level === null ? "Brutal+" : "",
+    g.result, i18n.tr(g.result),
   ]
     .filter(Boolean)
     .join(" ")
@@ -188,11 +191,13 @@ function matchesSearch(g, q) {
 }
 
 function applyColors(p1, p2) {
-  document.documentElement.style.setProperty("--p1", p1 || "#00BB00");
-  document.documentElement.style.setProperty("--p2", p2 || "#FFFF00");
+  const valid = /^#[0-9a-f]{6}$/i;
+  document.documentElement.style.setProperty("--p1", valid.test(p1) ? p1 : "#00BB00");
+  document.documentElement.style.setProperty("--p2", valid.test(p2) ? p2 : "#FFFF00");
 }
 
 function applyTheme(isDark) {
+  document.documentElement.style.backgroundColor = isDark === false ? "#f7f7f5" : "#17191d";
   document.body.classList.toggle("light-theme", isDark === false);
 }
 
@@ -228,7 +233,7 @@ function translateStaticUI() {
   document.getElementById("lang-en").classList.toggle("active", i18n.lang === "en");
   document.getElementById("lang-zh").classList.toggle("active", i18n.lang === "zh");
   document.getElementById("footer-version").textContent =
-    i18n.lang === "zh" ? "版本 2026.12.14" : "Version 2026.12.14";
+    i18n.lang === "zh" ? "版本 2026.12.19.2" : "Version 2026.12.19.2";
   populateDifficultyDropdown();
   updateOverlayActionButtons();
   if (lastBackfillState) updateBackfillBar(lastBackfillState);
@@ -254,28 +259,30 @@ function updateOverlayActionButtons() {
   if (val) val.textContent = `${pct}%`;
 }
 
-function refilterAndRender() {
-  const q = state.searchText.trim().toLowerCase();
-  state.filtered = state.games.filter((g) => {
-    if (!state.showArchived && g.archived) return false;
-    if (state.resultFilter !== "all" && g.result !== state.resultFilter) return false;
-    if (!matchesDifficulty(g, state.difficultyFilter)) return false;
-    if (!matchesSearch(g, q)) return false;
-    return true;
-  });
+function matchesFilters(g, q) {
+  return (state.showArchived || !g.archived)
+    && (state.resultFilter === "all" || g.result === state.resultFilter)
+    && matchesDifficulty(g, state.difficultyFilter)
+    && matchesSearch(g, q);
+}
 
+function updateShownCount() {
   document.getElementById("shown-count").textContent = i18n.shownText(
     state.filtered.length,
     state.counts.games_total || state.games.length
   );
+}
 
-  renderGamesList();
-
+function refilterAndRender(reportSelection = true) {
+  const q = state.searchText.trim().toLowerCase();
+  state.filtered = state.games.filter(g => matchesFilters(g, q));
+  updateShownCount();
   if (!state.filtered.some((g) => g.hash === state.selectedHash)) {
     state.selectedHash = state.filtered[0]?.hash || null;
   }
+  renderGamesList();
   renderDetailPanel();
-  if (state.selectedHash) {
+  if (reportSelection && state.selectedHash) {
     invoke("set_selected_replay", { hash: state.selectedHash }).catch(() => {});
   }
 }
@@ -299,7 +306,11 @@ function renderGamesList() {
   }
 
   const frag = document.createDocumentFragment();
-  for (const g of state.filtered) {
+  for (const g of state.filtered) frag.appendChild(createGameRow(g));
+  host.replaceChildren(frag);
+}
+
+function createGameRow(g) {
     const row = document.createElement("div");
     row.className = "game-row" + (g.hash === state.selectedHash ? " selected" : "");
     row.dataset.hash = g.hash;
@@ -326,25 +337,99 @@ function renderGamesList() {
       </div>
       <div class="cell-len num">${esc(g.form_alength || "—")}</div>
     `;
-    frag.appendChild(row);
+    return row;
+}
+
+// Listen before requesting a snapshot. Backfill can finish while get_games is in flight.
+let pendingUpdates = [];
+let importsChanged = false;
+let snapshotGeneration = 0;
+
+function mergeReplay(p, insert) {
+  const g = p.replay;
+  if (p.prev_hash && p.prev_hash !== g.hash) {
+    if (state.selectedHash === p.prev_hash) state.selectedHash = g.hash;
+    if (state.overlayHash === p.prev_hash) state.overlayHash = g.hash;
+    if (state.games.some(row => row.hash === p.prev_hash)) {
+      state.games = state.games.filter(row => row.hash !== g.hash);
+    }
   }
-  host.innerHTML = "";
-  host.appendChild(frag);
+  const idx = state.games.findIndex(row => row.hash === g.hash || row.hash === p.prev_hash);
+  if (idx >= 0) state.games[idx] = g;
+  else if (insert) insert(state.games);
+  if (p.counts) state.counts = p.counts;
+}
+
+function applySnapshot(res) {
+  state.games = res.games || [];
+  state.counts = res.counts || state.counts;
+  for (const p of pendingUpdates) {
+    if (p.startup_import) importStartupGame(p);
+    else mergeReplay(p, list => list.unshift(p.replay));
+  }
+  pendingUpdates = null;
+  state.gamesReady = true;
+  updateNavBadges();
+  refilterAndRender();
+}
+
+async function refreshAccountFolder() {
+  const generation = ++snapshotGeneration;
+  pendingUpdates = [];
+  lastBackfillState = null;
+  try {
+    const res = await invoke("sidecar_get_games");
+    if (generation !== snapshotGeneration) return;
+    applySnapshot(res);
+    updateBackfillBar(lastBackfillState || res.backfill);
+    for (const ctrl of [statsCtrl, weekliesCtrl, playersCtrl]) {
+      if (ctrl?.loaded) ctrl.refresh();
+    }
+    showToast(i18n.lang === "zh" ? "账号目录已更新，录像监控已切换" : "Account folder updated. Replay monitoring switched.");
+  } catch (e) {
+    if (generation !== snapshotGeneration) return;
+    pendingUpdates = null;
+    showToast(String(e));
+  }
+}
+function importStartupGame(p) {
+  const g = p.replay;
+  const matches = row => row.hash === g.hash || row.hash === p.prev_hash;
+  function insert(list) {
+    const idx = list.findIndex(row => row.date < g.date);
+    const position = idx < 0 ? list.length : idx;
+    list.splice(position, 0, g);
+    return position;
+  }
+  mergeReplay(p, insert);
+  importsChanged = true;
+  if (pendingUpdates) return;
+  updateNavBadges();
+  if (state.filtered.some(matches) || !state.selectedHash) {
+    refilterAndRender(!state.selectedHash);
+    return;
+  }
+  // Insert just the new row. Preserve the current game's scroll and selection.
+  if (matchesFilters(g, state.searchText.trim().toLowerCase())) {
+    const host = document.getElementById("games-list");
+    const index = insert(state.filtered);
+    host.insertBefore(createGameRow(g), host.children[index] || null);
+  }
+  updateShownCount();
 }
 
 function updateGameRowInPlace(replay, prevHash) {
   if (!replay || !replay.hash) return;
   const matchHash = (h) => h === replay.hash || (prevHash && h === prevHash);
-  const idx = state.games.findIndex((g) => matchHash(g.hash));
-  if (idx >= 0) state.games[idx] = replay;
+  mergeReplay({ replay, prev_hash: prevHash });
+  if (prevHash && prevHash !== replay.hash) {
+    refilterAndRender(false);
+    return;
+  }
   const fIdx = state.filtered.findIndex((g) => matchHash(g.hash));
   if (fIdx >= 0) state.filtered[fIdx] = replay;
 
-  let rowEl = document.querySelector(`.game-row[data-hash="${CSS.escape(replay.hash)}"]`);
-  if (!rowEl && prevHash) {
-    rowEl = document.querySelector(`.game-row[data-hash="${CSS.escape(prevHash)}"]`);
-    if (rowEl) rowEl.dataset.hash = replay.hash;
-  }
+  const rowEl = document.querySelector(`.game-row[data-hash="${CSS.escape(replay.hash)}"]`);
   if (rowEl) {
     const ks = killShareInfo(replay);
     const shareCell = rowEl.querySelector(".cell-share");
@@ -364,6 +449,7 @@ function updateGameRowInPlace(replay, prevHash) {
 
   if (matchHash(state.selectedHash)) {
     state.selectedHash = replay.hash;
+    updateAllyInfoButton(replay);
     updateDetailKillShareInPlace(replay);
   }
 }
@@ -398,6 +484,34 @@ function updateBackfillBar(st) {
   const bar = document.getElementById("backfill-bar");
   const txt = document.getElementById("backfill-bar-text");
   if (!bar || !txt) return;
+  if (st?.startup_scanning && !st.startup_remaining) {
+    const zh = i18n.lang === "zh";
+    const label = st.paused_in_match
+      ? (zh ? "对局进行中，已暂停检查录像" : "Match in progress, scan paused")
+      : (zh ? "正在检查录像文件夹…" : "Checking replay folder…");
+    txt.textContent = label + " (" + st.scan_done + " / " + st.scan_total + ")";
+    bar.style.display = "flex";
+    bar.classList.toggle("paused", !!st.paused_in_match);
+    return;
+  }
+  if (st?.startup_remaining > 0) {
+    const zh = i18n.lang === "zh";
+    const label = st.paused_in_match
+      ? (zh ? "对局进行中，已暂停补录" : "Match in progress, import paused")
+      : (zh ? "正在补录" : "Importing");
+    const progress = `${st.startup_done || 0} / ${st.startup_total}`;
+    txt.textContent = zh ? `${label} ${st.startup_total} 局新录像（${progress}）`
+      : `${label} new replays (${progress})`;
+    bar.style.display = "flex";
+    bar.classList.toggle("paused", !!st.paused_in_match);
+    return;
+  }
+  if (importsChanged && !pendingUpdates && st?.startup_remaining === 0) {
+    importsChanged = false;
+    for (const ctrl of [statsCtrl, weekliesCtrl, playersCtrl]) {
+      if (ctrl?.loaded) ctrl.refresh();
+    }
+  }
   if (!st || (!st.running && !st.paused_in_match) || (st.remaining || 0) <= 0) {
     bar.style.display = "none";
     bar.classList.remove("paused");
@@ -410,18 +524,26 @@ function updateBackfillBar(st) {
   if (st.paused_in_match) {
     txt.textContent =
       i18n.lang === "zh"
-        ? `对局进行中，已暂停补全击杀数据 (${done} / ${total})`
-        : `Match in progress — paused kill-data backfill (${done} / ${total})`;
+        ? `对局进行中，已暂停补全击杀和队友数据 (${done} / ${total})`
+        : `Match in progress — paused kills and ally stats (${done} / ${total})`;
   } else {
     txt.textContent =
       i18n.lang === "zh"
-        ? `正在补全击杀数据 ${done} / ${total}`
-        : `Filling kill data ${done} / ${total}`;
+        ? `正在补全击杀和队友数据 ${done} / ${total}`
+        : `Filling kills and ally stats ${done} / ${total}`;
   }
 }
 
 function selectGame(hash) {
-  if (!hash || state.selectedHash === hash) return;
+  if (!hash) return;
+  if (state.selectedHash === hash) {
+    // The automatic post-game overlay can show a game hidden by the list filter.
+    if (state.overlayHash !== hash) {
+      invoke("set_selected_replay", { hash }).catch(() => {});
+      if (state.overlayVisible) invoke("switch_overlay_replay", { hash }).catch(() => {});
+    }
+    return;
+  }
   const prevEl = document.querySelector(`.game-row[data-hash="${CSS.escape(state.selectedHash || "")}"]`);
   if (prevEl) prevEl.classList.remove("selected");
   state.selectedHash = hash;
@@ -463,9 +585,38 @@ function renderMasteryBlock(player, slotIndex) {
   `;
 }
 
+const ALLY_INFO_REASONS = {
+  no_selection: "Select a game to view ally info.",
+  both_local: "Both players are local accounts.",
+  neither_local: "Neither player is a local account.",
+  not_coop: "This is not a two-player co-op game.",
+  unavailable: "Ally info is unavailable for this game.",
+};
+
+function updateAllyInfoButton(game) {
+  const reason = game?.hash ? game.ally_info_reason ?? "unavailable" : "no_selection";
+  const button = document.getElementById("btn-ally-info");
+  const tip = document.getElementById("ally-info-tip");
+  button.disabled = reason !== "";
+  button.parentElement.tabIndex = button.disabled ? 0 : -1;
+  tip.dataset.tr = button.disabled ? ALLY_INFO_REASONS[reason] || ALLY_INFO_REASONS.unavailable : "";
+  tip.textContent = i18n.tr(tip.dataset.tr);
+}
+
+async function showSelectedAllyInfo() {
+  const hash = state.selectedHash;
+  if (!hash || document.getElementById("btn-ally-info").disabled) return;
+  try {
+    await invoke("show_replay_ally_summary", { hash });
+  } catch (error) {
+    showToast(i18n.tr(ALLY_INFO_REASONS[String(error)] || "Could not display ally info."));
+  }
+}
+
 function renderDetailPanel() {
   const body = document.getElementById("detail-scroll");
   const g = state.games.find((x) => x.hash === state.selectedHash);
+  updateAllyInfoButton(g);
   const btnFind = document.getElementById("btn-find-file");
   if (!g) {
     body.innerHTML = `<div class="empty-state">${esc(i18n.tr("No matching games"))}</div>`;
@@ -612,7 +763,8 @@ async function saveSettingsPatch(patch) {
     const updated = await invoke("sidecar_save_settings", { patch });
     state.settings = updated;
   } catch (e) {
-    console.error("save_settings failed:", e);
+    if ("account_folder" in patch) throw e;
+    showToast(String(e));
   }
 }
 
@@ -646,23 +798,24 @@ async function captureOverlayScreenshot() {
   }
 }
 
+function applyLanguage(code) {
+  state.settings.language = code;
+  i18n.setLang(code);
+  translateStaticUI();
+  refilterAndRender();
+}
+
 function wireEvents() {
   document.querySelectorAll(".nav-btn[data-page]").forEach((btn) => {
     btn.addEventListener("click", () => switchPage(btn.dataset.page));
   });
 
-  document.getElementById("lang-en").addEventListener("click", () => {
-    i18n.setLang("en");
-    translateStaticUI();
-    refilterAndRender();
-    saveSettingsPatch({ language: "en" });
-  });
-  document.getElementById("lang-zh").addEventListener("click", () => {
-    i18n.setLang("zh");
-    translateStaticUI();
-    refilterAndRender();
-    saveSettingsPatch({ language: "zh" });
-  });
+  for (const language of ["en", "zh"]) {
+    document.getElementById("lang-" + language).addEventListener("click", () => {
+      applyLanguage(language);
+      saveSettingsPatch({ language });
+    });
+  }
 
   document.getElementById("font-dec").addEventListener("click", () => {
     const idx = FONT_STEPS.indexOf(state.fontPercent);
@@ -724,7 +877,7 @@ function wireEvents() {
     const row = e.target.closest(".game-row");
     if (row && row.dataset.hash) {
       selectGame(row.dataset.hash);
-      toggleSelectedOverlay();
+      if (!state.overlayVisible) toggleSelectedOverlay();
     }
   });
   listEl.addEventListener("keydown", (e) => {
@@ -761,6 +914,7 @@ function wireEvents() {
   });
 
   document.getElementById("btn-game-chat").addEventListener("click", () => openChatModal());
+  document.getElementById("btn-ally-info").addEventListener("click", showSelectedAllyInfo);
   document.getElementById("chat-modal-close").addEventListener("click", () => {
     document.getElementById("chat-modal")?.classList.remove("open");
   });
@@ -784,28 +938,24 @@ function wireEvents() {
 
   listen("games:new_replay", (ev) => {
     const p = ev.payload || {};
-    if (p.replay && p.replay.hash) {
-      const idx = state.games.findIndex((g) => g.hash === p.replay.hash);
-      if (idx >= 0) {
-        state.games[idx] = p.replay;
-      } else {
-        state.games.unshift(p.replay);
-      }
-      state.selectedHash = p.replay.hash;
-      const mapLabel = i18n.mapName(p.replay.map_name);
-      const resLabel = i18n.tr(p.replay.result);
-      showToast(
-        i18n.lang === "zh"
-          ? `新对局已解析：${mapLabel} · ${resLabel}`
-          : `New replay parsed: ${mapLabel} · ${resLabel}`
-      );
-    }
+    if (!p.replay?.hash) return; // Custom maps only display a post-game overlay.
+    const selectNew = matchesFilters(p.replay, state.searchText.trim().toLowerCase());
+    if (pendingUpdates) pendingUpdates.push(p);
+    mergeReplay(p, list => list.unshift(p.replay));
+    if (selectNew) state.selectedHash = p.replay.hash;
+    const mapLabel = i18n.mapName(p.replay.map_name);
+    const resLabel = i18n.tr(p.replay.result);
+    showToast(
+      i18n.lang === "zh"
+        ? `新对局已解析：${mapLabel} · ${resLabel}`
+        : `New replay parsed: ${mapLabel} · ${resLabel}`
+    );
     if (p.counts) {
       state.counts = p.counts;
       state.gamesReady = true;
       updateNavBadges();
     }
-    refilterAndRender();
+    refilterAndRender(selectNew);
     if (statsCtrl && statsCtrl.loaded) {
       statsCtrl.refresh();
     }
@@ -820,7 +970,9 @@ function wireEvents() {
   listen("games:updated", (ev) => {
     const p = ev.payload || {};
     if (p.replay && p.replay.hash) {
-      updateGameRowInPlace(p.replay, p.prev_hash || null);
+      if (pendingUpdates) pendingUpdates.push(p);
+      else if (p.startup_import) importStartupGame(p);
+      else updateGameRowInPlace(p.replay, p.prev_hash || null);
     }
   });
 
@@ -906,6 +1058,31 @@ async function openChatModal() {
   }
 }
 
+// Only retry the initial, read-only requests. Keep pendingUpdates intact until
+// the first successful snapshot (or an explicit account-folder switch).
+async function startupRequest(method) {
+  const list = document.getElementById("games-list");
+  const show = text => {
+    if (snapshotGeneration === 0 && !state.games.length) {
+      list.innerHTML = `<div class="empty-state">${esc(text)}</div>`;
+    }
+  };
+  const waiting = setTimeout(() => {
+    show(i18n.lang === "zh" ? "正在启动后台引擎，请稍候…" : "Starting the background engine. Please wait…");
+  }, 5000);
+  while (snapshotGeneration === 0) {
+    try {
+      return await invoke(method);
+    } catch (e) {
+      show(i18n.lang === "zh" ? `后台引擎错误：${e} 将自动重试。` : `Sidecar error: ${e} Retrying automatically.`);
+    } finally {
+      clearTimeout(waiting);
+    }
+    await new Promise(resolve => setTimeout(resolve, 5000));
+  }
+  clearTimeout(waiting);
+}
+
 async function bootstrap() {
   statsCtrl = new StatisticsController({
     invoke,
@@ -914,10 +1091,6 @@ async function bootstrap() {
     isMasked: () => maskNames,
     getSettings: () => state.settings,
     saveSettingsPatch,
-    onMapCountChanged: (n) => {
-      const el = document.getElementById("badge-maps");
-      if (el) el.textContent = String(n);
-    },
     showOverlayByHash: async (hash) => {
       try {
         const res = await invoke("show_replay_overlay", { hash });
@@ -1002,26 +1175,25 @@ async function bootstrap() {
     showToast,
     isMasked: () => maskNames,
     getSettings: () => state.settings,
-    setSettings: (s) => { state.settings = s || {}; },
+    setSettings: (s) => {
+      state.settings = s || {};
+      // Reset restores the whole configuration. applyLanguage then refilters the list.
+      state.showArchived = state.settings.show_games_without_replay === true;
+      document.getElementById("show-archived").checked = state.showArchived;
+    },
     saveSettingsPatch: async (patch) => {
       await saveSettingsPatch(patch);
       if (patch.overlay_opacity != null) state.overlayOpacity = Number(patch.overlay_opacity);
       if (patch.overlay_click_through != null) state.overlayClickThrough = !!patch.overlay_click_through;
       updateOverlayActionButtons();
     },
-    applyLanguage: (code) => {
-      i18n.setLang(code);
-      translateStaticUI();
-      refilterAndRender();
-    },
+    applyLanguage,
     applyTheme,
     applyColors,
     applyFontScale,
     updateOverlayActionButtons,
     captureOverlayScreenshot,
-    onAccountFolderChanged: () => {
-      showToast(i18n.lang === "zh" ? "账号目录已更新，录像监控已切换" : "Account folder updated; watcher switched");
-    },
+    onAccountFolderChanged: refreshAccountFolder,
   });
   settingsCtrl.init();
 
@@ -1039,19 +1211,30 @@ async function bootstrap() {
   linksCtrl.init();
 
   wireEvents();
-  await i18n.load();
+  const initial = window.__cxlInitial || {};
+  state.settings = { ...initial };
+  try {
+    await i18n.load();
+    i18n.setLang(initial.language || "zh");
+    applyFontScale(initial.ui_font_percent);
+    state.showArchived = initial.show_games_without_replay === true;
+    translateStaticUI();
+  } finally {
+    document.documentElement.removeAttribute("data-starting");
+  }
 
   const [info, cfg] = await Promise.all([
     invoke("app_info").catch(() => ({})),
-    invoke("sidecar_get_settings").catch(() => ({})),
+    startupRequest("sidecar_get_settings"),
   ]);
 
+  if (snapshotGeneration !== 0) return;
   state.settings = cfg || {};
-  i18n.setLang(cfg.language || "zh");
+  i18n.setLang(cfg.language === "en" ? "en" : "zh");
   applyTheme(cfg.dark_theme !== false);
   applyFontScale(cfg.ui_font_percent || 100, false);
   applyColors(cfg.color_player1 || "#00BB00", cfg.color_player2 || "#FFFF00");
-  state.showArchived = !!cfg.show_games_without_replay;
+  state.showArchived = cfg.show_games_without_replay === true;
   state.overlayOpacity = Number(cfg.overlay_opacity || 0.85);
   state.overlayClickThrough = cfg.overlay_click_through !== false;
 
@@ -1062,34 +1245,26 @@ async function bootstrap() {
 
   translateStaticUI();
 
-  try {
-    const res = await invoke("sidecar_get_games");
-    window.__cxlPerf.gamesLoadedMs = Math.round(performance.now());
-    state.games = res.games || [];
-    state.counts = res.counts || state.counts;
-    state.gamesReady = true;
-    if (res.account_folder && settingsCtrl) {
-      settingsCtrl.setAppInfo(info, res.account_folder);
-    }
-    if (res.backfill) {
-      updateBackfillBar(res.backfill);
-    }
-    window.cxlSelectHash = (h) => selectGame(h);
-    updateNavBadges();
-    refilterAndRender();
-    requestAnimationFrame(() => {
-      window.__cxlPerf.firstFrameMs = Math.round(performance.now());
-      document.body.dataset.cxlReady = "1";
-      invoke("mark_first_frame", {
-        gamesCount: state.filtered.length,
-        domMs: window.__cxlPerf.domReadyMs || 0,
-        firstFrameMs: window.__cxlPerf.firstFrameMs || 0,
-      }).catch(() => {});
-    });
-  } catch (e) {
-    const errPfx = i18n.lang === "zh" ? "后台引擎错误：" : "Sidecar error: ";
-    document.getElementById("games-list").innerHTML = `<div class="empty-state">${errPfx}${esc(e)}</div>`;
+  const res = await startupRequest("sidecar_get_games");
+  if (snapshotGeneration !== 0) return;
+  window.__cxlPerf.gamesLoadedMs = Math.round(performance.now());
+  applySnapshot(res);
+  if (res.account_folder && settingsCtrl) {
+    settingsCtrl.setAppInfo(info, res.account_folder);
   }
+  if (res.backfill || lastBackfillState) {
+    updateBackfillBar(lastBackfillState || res.backfill);
+  }
+  window.cxlSelectHash = (h) => selectGame(h);
+  requestAnimationFrame(() => {
+    window.__cxlPerf.firstFrameMs = Math.round(performance.now());
+    document.body.dataset.cxlReady = "1";
+    invoke("mark_first_frame", {
+      gamesCount: state.filtered.length,
+      domMs: window.__cxlPerf.domReadyMs || 0,
+      firstFrameMs: window.__cxlPerf.firstFrameMs || 0,
+    }).catch(() => {});
+  });
 }
 
 bootstrap();

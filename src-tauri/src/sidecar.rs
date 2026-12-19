@@ -5,9 +5,9 @@ use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
@@ -16,6 +16,42 @@ use std::os::windows::process::CommandExt;
 const CREATE_NO_WINDOW: u32 = 0x08000000;
 
 pub type EventCallback = Arc<dyn Fn(Value) + Send + Sync>;
+
+// Keep events in wire order. The stdout reader must remain free to complete RPCs.
+fn event_dispatcher(pid: u32) -> Result<mpsc::Sender<(EventCallback, Value)>, String> {
+    let (tx, rx) = mpsc::channel::<(EventCallback, Value)>();
+    std::thread::Builder::new()
+        .name(format!("sidecar-events-{pid}"))
+        .spawn(move || {
+            for (callback, event) in rx {
+                callback(event);
+            }
+        })
+        .map_err(|e| format!("Failed spawning sidecar event thread: {e}"))?;
+    Ok(tx)
+}
+
+#[test]
+fn delayed_first_import_does_not_reorder_updates() {
+    let tx = event_dispatcher(0).unwrap();
+    let (done, result) = mpsc::channel();
+    let handler: EventCallback = Arc::new(move |ev| {
+        if ev["n"] == 0 {
+            std::thread::sleep(Duration::from_millis(40));
+        }
+        done.send((std::thread::current().id(), ev["n"].as_u64().unwrap())).unwrap();
+    });
+    for n in 0..100 {
+        assert!(tx.send((handler.clone(), json!({"event":"game_updated", "n":n}))).is_ok());
+    }
+    let mut threads = std::collections::HashSet::new();
+    for n in 0..100 {
+        let (thread, value) = result.recv_timeout(Duration::from_secs(2)).unwrap();
+        threads.insert(thread);
+        assert_eq!(value, n);
+    }
+    assert_eq!(threads.len(), 1);
+}
 
 pub fn app_data_dir() -> PathBuf {
     for env_key in ["CXL_DATA_DIR", "CXL_WV2_DATA_DIR"] {
@@ -135,15 +171,25 @@ fn locate_sidecar_paths() -> Result<(PathBuf, PathBuf), String> {
     Err("Could not locate embedded Python 3.11 sidecar runtime (sidecar_runtime/pythonw.exe + sidecar/server.py)".to_string())
 }
 
+const READY_TIMEOUT: Duration = Duration::from_secs(60);
+pub const STARTUP_RETRY: Duration = Duration::from_secs(5);
+const STOP_TIMEOUT: Duration = Duration::from_secs(10);
+type Pending = Arc<Mutex<HashMap<u64, mpsc::Sender<Value>>>>;
+
 struct SidecarProc {
-    child: Child,
     stdin: ChildStdin,
     pid: u32,
+    pending: Pending,
 }
 
 pub struct SidecarManager {
     proc: Mutex<Option<SidecarProc>>,
-    pending: Arc<Mutex<HashMap<u64, mpsc::Sender<Value>>>>,
+    // No blocking pipe I/O under this lock. Shutdown can always reach the child
+    // even if another thread is waiting for ready or blocked writing a request.
+    child: Mutex<Option<Child>>,
+    pid: Arc<AtomicU32>,
+    closing: AtomicBool,
+    last_failure: Mutex<Option<(Instant, String)>>,
     event_handler: Arc<Mutex<Option<EventCallback>>>,
     next_id: AtomicU64,
 }
@@ -152,7 +198,10 @@ impl SidecarManager {
     pub fn new() -> Self {
         Self {
             proc: Mutex::new(None),
-            pending: Arc::new(Mutex::new(HashMap::new())),
+            child: Mutex::new(None),
+            pid: Arc::new(AtomicU32::new(0)),
+            closing: AtomicBool::new(false),
+            last_failure: Mutex::new(None),
             event_handler: Arc::new(Mutex::new(None)),
             next_id: AtomicU64::new(1),
         }
@@ -166,16 +215,45 @@ impl SidecarManager {
     }
 
     fn spawn_locked(&self, slot: &mut Option<SidecarProc>) -> Result<(), String> {
-        let alive = slot
-            .as_mut()
-            .and_then(|p| p.child.try_wait().ok())
-            .map(|status| status.is_none())
-            .unwrap_or(false);
-        if alive {
+        if self.closing.load(Ordering::Acquire) {
+            return Err("Sidecar is shutting down".to_string());
+        }
+        if slot.as_ref().is_some_and(|p| Some(p.pid) == self.sidecar_pid()) {
             return Ok(());
         }
         *slot = None;
+        // A pre-warm, settings request and games request can queue up together.
+        // Share a failed handshake instead of launching one child per queued RPC.
+        if let Some((when, error)) = self.last_failure.lock().unwrap().as_ref() {
+            if when.elapsed() < STARTUP_RETRY {
+                return Err(error.clone());
+            }
+        }
+        self.kill_child();
+        match self.start_process() {
+            Ok(proc) => {
+                *slot = Some(proc);
+                *self.last_failure.lock().unwrap() = None;
+                Ok(())
+            }
+            Err(error) => {
+                self.kill_child();
+                *self.last_failure.lock().unwrap() = Some((Instant::now(), error.clone()));
+                append_startup_log(&format!("sidecar.start_failed {error}"));
+                Err(error)
+            }
+        }
+    }
 
+    fn kill_child(&self) {
+        self.pid.store(0, Ordering::Release);
+        let child = self.child.lock().unwrap().take();
+        if let Some(mut child) = child {
+            let _ = child.kill();
+        }
+    }
+
+    fn start_process(&self) -> Result<SidecarProc, String> {
         let (py_exe, server_py) = locate_sidecar_paths()?;
         let data_dir = dev_data_dir();
         let _ = std::fs::create_dir_all(&data_dir);
@@ -217,24 +295,36 @@ impl SidecarManager {
         let stdout_raw = child.stdout.take().ok_or("Sidecar stdout missing")?;
         let mut stdout = BufReader::new(stdout_raw);
 
-        let mut ready_line = String::new();
-        let n = stdout
-            .read_line(&mut ready_line)
-            .map_err(|e| format!("Failed reading sidecar ready line: {e}"))?;
-        if n == 0 {
-            return Err("Python sidecar exited before sending ready handshake".to_string());
+        {
+            let mut active = self.child.lock().unwrap();
+            if self.closing.load(Ordering::Acquire) {
+                let _ = child.kill();
+                return Err("Sidecar is shutting down".to_string());
+            }
+            *active = Some(child);
+            self.pid.store(pid, Ordering::Release);
         }
-        append_startup_log(&format!("sidecar.ready sidecar_pid={pid}"));
+
+        let (ready_tx, ready_rx) = mpsc::channel();
+        let active_pid = Arc::clone(&self.pid);
+        let pending: Pending = Arc::new(Mutex::new(HashMap::new()));
 
         // Spawn dedicated full-duplex stdout reader thread so async sidecar events
         // (e.g. new_replay, player_winrates, full_analysis_progress) arrive immediately
         // without interfering with concurrent RPC responses.
-        let pending_map = Arc::clone(&self.pending);
+        let pending_map = Arc::clone(&pending);
         let handler_slot = Arc::clone(&self.event_handler);
+        let events = event_dispatcher(pid)?;
         std::thread::Builder::new()
             .name(format!("sidecar-stdout-{pid}"))
             .spawn(move || {
                 let mut line = String::new();
+                let ready = stdout.read_line(&mut line).ok()
+                    .and_then(|_| serde_json::from_str::<Value>(&line).ok())
+                    .is_some_and(|message| message["event"] == "ready");
+                if ready_tx.send(ready).is_err() || !ready {
+                    return;
+                }
                 loop {
                     line.clear();
                     match stdout.read_line(&mut line) {
@@ -255,16 +345,17 @@ impl SidecarManager {
                             } else if parsed.get("event").is_some() {
                                 let cb = handler_slot.lock().ok().and_then(|g| g.clone());
                                 if let Some(cb) = cb {
-                                    // Dispatch on a short-lived worker thread so event handling can
-                                    // safely invoke sidecar RPCs without blocking stdout reading.
-                                    std::thread::spawn(move || cb(parsed));
+                                    if events.send((cb, parsed)).is_err() {
+                                        break;
+                                    }
                                 }
                             }
                         }
                         Err(_) => break,
                     }
                 }
-                // Wake any remaining waiters if sidecar closed unexpectedly
+                let _ = active_pid.compare_exchange(pid, 0, Ordering::AcqRel, Ordering::Acquire);
+                // Only wake waiters for this generation of the sidecar.
                 if let Ok(mut m) = pending_map.lock() {
                     for (_, tx) in m.drain() {
                         let _ = tx.send(json!({"ok": false, "error": "Sidecar stream closed"}));
@@ -273,8 +364,21 @@ impl SidecarManager {
             })
             .map_err(|e| format!("Failed spawning sidecar stdout thread: {e}"))?;
 
-        *slot = Some(SidecarProc { child, stdin, pid });
-        Ok(())
+        match ready_rx.recv_timeout(READY_TIMEOUT) {
+            Ok(true) => {
+                append_startup_log(&format!("sidecar.ready sidecar_pid={pid}"));
+                Ok(SidecarProc { stdin, pid, pending })
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => Err(format!(
+                "后台引擎启动超时（{0} 秒）。 / Sidecar startup timed out after {0} seconds.",
+                READY_TIMEOUT.as_secs()
+            )),
+            _ => Err("后台引擎未能就绪。 / Sidecar exited or sent an invalid startup response.".to_string()),
+        }
+    }
+
+    pub fn is_closing(&self) -> bool {
+        self.closing.load(Ordering::Acquire)
     }
 
     pub fn ensure_started(&self) -> Result<u32, String> {
@@ -290,11 +394,6 @@ impl SidecarManager {
     pub fn call_timeout(&self, method: &str, params: Value, timeout: Duration) -> Result<Value, String> {
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
         let (tx, rx) = mpsc::channel::<Value>();
-        {
-            let mut map = self.pending.lock().map_err(|_| "Pending map poisoned".to_string())?;
-            map.insert(id, tx);
-        }
-
         let req = json!({
             "id": id,
             "method": method,
@@ -302,28 +401,25 @@ impl SidecarManager {
         });
         let line = serde_json::to_string(&req).map_err(|e| format!("serialize failed: {e}"))?;
 
-        let write_res: Result<(), String> = (|| {
+        let pending = {
             let mut guard = self.proc.lock().map_err(|_| "Sidecar lock poisoned".to_string())?;
             self.spawn_locked(&mut guard)?;
             let proc = guard.as_mut().ok_or("Sidecar missing after spawn")?;
+            let pending = Arc::clone(&proc.pending);
+            pending.lock().map_err(|_| "Pending map poisoned".to_string())?.insert(id, tx);
             if let Err(e) = writeln!(proc.stdin, "{line}").and_then(|_| proc.stdin.flush()) {
+                pending.lock().unwrap().remove(&id);
                 *guard = None;
+                self.kill_child();
                 return Err(format!("sidecar write failed ({method}): {e}"));
             }
-            Ok(())
-        })();
-
-        if let Err(e) = write_res {
-            if let Ok(mut map) = self.pending.lock() {
-                map.remove(&id);
-            }
-            return Err(e);
-        }
+            pending
+        };
 
         let parsed = match rx.recv_timeout(timeout) {
             Ok(v) => v,
             Err(_) => {
-                if let Ok(mut map) = self.pending.lock() {
+                if let Ok(mut map) = pending.lock() {
                     map.remove(&id);
                 }
                 return Err(format!("sidecar RPC timeout during {method}"));
@@ -341,23 +437,43 @@ impl SidecarManager {
         }
     }
 
-    pub fn shutdown(&self) {
-        if let Ok(mut guard) = self.proc.lock() {
-            if let Some(mut s) = guard.take() {
-                let req = json!({"id": 999999999u64, "method": "shutdown", "params": {}});
-                if let Ok(line) = serde_json::to_string(&req) {
-                    let _ = writeln!(s.stdin, "{line}");
-                    let _ = s.stdin.flush();
-                }
-                drop(s.stdin);
-                let _ = s.child.wait();
-                append_startup_log(&format!("sidecar.stopped sidecar_pid={}", s.pid));
-            }
+    /// Only the caller that owns shutdown may exit the host. Repeated close
+    /// requests must not cancel a cache flush that is already in progress.
+    pub fn shutdown(&self) -> bool {
+        if self.closing.swap(true, Ordering::AcqRel) {
+            return false;
         }
+        self.pid.store(0, Ordering::Release);
+        let child = self.child.lock().unwrap().take();
+        let Some(mut child) = child else { return true };
+        let pid = child.id();
+        let deadline = Instant::now() + STOP_TIMEOUT;
+        let mut requested = false;
+        while matches!(child.try_wait(), Ok(None)) && Instant::now() < deadline {
+            // A concurrent RPC or handshake can still hold the pipe on the first
+            // attempt. Keep trying until we can request a clean flush or time out.
+            if !requested {
+                if let Some(mut pipe) = self.proc.try_lock().ok().and_then(|mut g| g.take()) {
+                    requested = true;
+                    let _ = std::thread::Builder::new().name("sidecar-stop".into()).spawn(move || {
+                        let req = json!({"id": 999999999u64, "method": "shutdown", "params": {}});
+                        let _ = writeln!(pipe.stdin, "{req}");
+                    });
+                }
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        if !matches!(child.try_wait(), Ok(Some(_))) {
+            let _ = child.kill();
+            append_startup_log(&format!("sidecar.forced_stop sidecar_pid={pid}"));
+        }
+        append_startup_log(&format!("sidecar.stopped sidecar_pid={pid}"));
+        true
     }
 
     pub fn sidecar_pid(&self) -> Option<u32> {
-        self.proc.lock().ok().and_then(|g| g.as_ref().map(|s| s.pid))
+        let pid = self.pid.load(Ordering::Acquire);
+        (pid != 0).then_some(pid)
     }
 }
 
@@ -367,6 +483,22 @@ impl Drop for SidecarManager {
     }
 }
 
+#[cfg(windows)]
+fn explorer_selection(path: &Path) -> Command {
+    let mut command = Command::new("explorer.exe");
+    command.arg("/select,").arg(path);
+    command
+}
+
+#[test]
+#[cfg(windows)]
+fn explorer_switch_and_filename_are_separate_arguments() {
+    let path = Path::new(r"D:\中文 目录\StarCraft II\one.SC2Replay");
+    let command = explorer_selection(path);
+    let args: Vec<_> = command.get_args().collect();
+    assert_eq!(args, vec![std::ffi::OsStr::new("/select,"), path.as_os_str()]);
+}
+
 pub fn reveal_file_in_explorer(file_path: &str) -> Result<(), String> {
     let p = Path::new(file_path);
     if !p.exists() {
@@ -374,8 +506,7 @@ pub fn reveal_file_in_explorer(file_path: &str) -> Result<(), String> {
     }
     #[cfg(windows)]
     {
-        Command::new("explorer.exe")
-            .arg(format!("/select,{}", p.display()))
+        explorer_selection(p)
             .spawn()
             .map_err(|e| format!("explorer.exe failed: {e}"))?;
     }

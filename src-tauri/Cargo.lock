@@ -622,7 +622,7 @@ dependencies = [
 
 [[package]]
 name = "cxl-coop-analyzer-wv2"
-version = "2026.12.14"
+version = "2026.12.19"
 dependencies = [
  "base64 0.22.1",
  "serde",

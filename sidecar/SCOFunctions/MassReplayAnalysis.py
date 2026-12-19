@@ -50,16 +50,20 @@ def guarded_parse_replay_file(*args, **kwargs):
         return e
 
 
+def _mixed_difficulty(record):
+    """Use the same lobby label for exclusions and the filtered table note."""
+    return '/' in (record.ext_difficulty or '')
+
+
 @catch_exceptions(logger)
 def calculate_difficulty_data(ReplayData):
     """ Calculates the number of wins and losses for each difficulty"""
     DifficultyData = dict()
 
     for r in ReplayData:
-        diff = r.ext_difficulty
-        # Skip mixed difficulties
-        if '/' in diff:
+        if _mixed_difficulty(r):
             continue
+        diff = r.ext_difficulty
         # Add empty dict
         if not diff in DifficultyData:
             DifficultyData[diff] = {'Victory': 0, 'Defeat': 0}
@@ -293,7 +297,10 @@ def calculate_commander_data(ReplayData, main_handles):
                 AllyCommanderData[commander]['Prestige'] = {0: 0, 1: 0, 2: 0, 3: 0}
 
             # For ally correct frequency for the main player selecting certain commander (1/(1-f)) factor and rescale
-            would_be_observed_games = (1 / (1 - CommanderData.get(commander, {'Frequency': 0})['Frequency'])) * com_games
+            frequency = CommanderData.get(commander, {}).get('Frequency', 0)
+            # A mirror pick despite 100% usage invalidates the matchmaking correction.
+            # Use the observed count in this case, leaving other samples unchanged.
+            would_be_observed_games = com_games if frequency == 1 else (1 / (1 - frequency)) * com_games
             AllyCommanderData[commander]['Frequency'] = would_be_observed_games
             would_be_observed_games_total += would_be_observed_games
 
@@ -684,34 +691,34 @@ class mass_replay_analysis:
                     new = r._asdict()
                     new['replaydata'] = True
 
-                    main, ally = 1, 2
-                    if r.players[2]['handle'] in self.main_handles:
-                        main, ally = 2, 1
+                    # Match live and archived overlays when both slots are local.
+                    from sco_brutal_plus.replay_library import ordered_ids
+                    main, ally = ordered_ids(r, self.main_handles)
 
                     new['main'] = r.players[main]['name']
                     new['mainAPM'] = r.players[main]['apm']
                     new['mainCommander'] = r.players[main]['commander']
                     new['mainCommanderLevel'] = r.players[main]['commander_level']
-                    new['mainIcons'] = r.players[main]['icons']
+                    new['mainIcons'] = r.players[main].get('icons', {})
                     new['mainMasteries'] = r.players[main]['masteries']
                     if r.players[main]['prestige'] != 0:
                         new['mainPrestige'] = prestige_names.get(r.players[main]['commander'], {}).get(r.players[main]['prestige'])
                     else:
                         new['mainPrestige'] = ''
-                    new['mainUnits'] = r.players[main]['units']
+                    new['mainUnits'] = r.players[main].get('units', {})
                     new['mainkills'] = r.players[main]['kills']
 
                     new['ally'] = r.players[ally]['name']
                     new['allyAPM'] = r.players[ally]['apm']
                     new['allyCommander'] = r.players[ally]['commander']
                     new['allyCommanderLevel'] = r.players[ally]['commander_level']
-                    new['allyIcons'] = r.players[ally]['icons']
+                    new['allyIcons'] = r.players[ally].get('icons', {})
                     new['allyMasteries'] = r.players[ally]['masteries']
                     if r.players[ally]['prestige'] != 0:
                         new['allyPrestige'] = prestige_names.get(r.players[ally]['commander'], {}).get(r.players[ally]['prestige'])
                     else:
                         new['allyPrestige'] = ''
-                    new['allyUnits'] = r.players[ally]['units']
+                    new['allyUnits'] = r.players[ally].get('units', {})
                     new['allykills'] = r.players[ally]['kills']
 
                     #Charts
@@ -893,7 +900,9 @@ class mass_replay_analysis:
         temp_file = f"{self.cachefile}_temp_{random.randint(0, 10000000)}"
         with lock:
             with open(temp_file, 'wb') as f:
-                pickle.dump(self.ReplayDataAll, f, protocol=pickle.HIGHEST_PROTOCOL)
+                # Switching folders changes the active view, never the other folders' cache.
+                records = self.ReplayDataAll + getattr(self, '_inactive_replays', [])
+                pickle.dump(records, f, protocol=pickle.HIGHEST_PROTOCOL)
             os.replace(temp_file, self.cachefile)
 
     def dump_all(self):
@@ -961,6 +970,12 @@ class mass_replay_analysis:
         self.save_cache()
         self.update_name_handle_dict()
         return True
+
+    def refresh_local_accounts(self, account_folder):
+        """Use every owner alias for live recognition and the newest for display."""
+        from ally_summary import local_accounts
+        self.main_handles, self.main_names, self.name_handle_dict = local_accounts(
+            self.ReplayDataAll, account_folder)
 
     def update_name_handle_dict(self):
         """ Udpates disctionary of names and handles 
@@ -1324,6 +1339,7 @@ class mass_replay_analysis:
             'UnitData': UnitData,
             'RegionData': RegionData,
             'DifficultyData': DifficultyData,
+            'mixed_difficulty_games': sum(map(_mixed_difficulty, data)),
             'MapData': MapData,
             'CommanderData': CommanderData,
             'AllyCommanderData': AllyCommanderData,

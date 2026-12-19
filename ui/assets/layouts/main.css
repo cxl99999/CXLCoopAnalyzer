@@ -267,9 +267,66 @@ body {
     position: absolute; right: var(--edge); bottom: 1vh; width: var(--card-width);
     font-size: var(--small); text-align: right; color: var(--ink);
 }
-#otherstats > div:not(:empty), #playerstats:not(:empty) { padding: 3px 8px; background: var(--panel); border-radius: 5px; }
+#otherstats > div:not(:empty) { padding: 3px 8px; background: var(--panel); border-radius: 5px; }
 #otherstats > div { opacity: 0; transition: opacity .25s; }
-#playerstats { position: absolute; top: 1%; right: -100vw; opacity: 0; font-size: var(--small); transition: opacity .2s; }
+body { --ally-top: 2vh; }
+body.wv2-interactive { --ally-top: calc(2vh + var(--small) * 1.5 + 20px); }
+#playerstats {
+    position: absolute;
+    top: var(--ally-top);
+    right: var(--edge);
+    width: max-content;
+    max-width: min(35em, calc(100vw - 2 * var(--edge)));
+    max-height: calc(var(--work-h-vh, 96vh) - var(--ally-top) - var(--edge));
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    font-size: max(12px, calc(1.48vh * var(--ov-scale)));
+    line-height: 1.45;
+    background: var(--panel);
+    padding: .65em .9em;
+    border: 1px solid rgba(255,255,255,.16);
+    border-radius: 8px;
+    pointer-events: none;
+    visibility: hidden;
+    opacity: 0;
+    transition: opacity .2s, visibility .2s;
+}
+body.ally-visible #playerstats { visibility: visible; opacity: 1; }
+body.replay-visible #playerstats {
+    max-width: var(--card-width);
+    font-size: clamp(12px, calc(1.48vh * var(--ov-scale)), 2.25vh);
+}
+body.ally-visible.replay-visible #game-replay-surface #stats {
+    --below-ally: calc(var(--ally-top) + var(--ally-height, 0px) + var(--column-gap));
+    top: var(--below-ally);
+    max-height: calc(var(--work-h-vh, 96vh) - var(--below-ally) - 2vh);
+}
+#playerstats > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 1.15em;
+    overflow: hidden;
+}
+#playerstats span { position: relative; min-width: 0; }
+/* The row clips the separator before the first item on each wrapped line. */
+#playerstats span + span::before { position: absolute; left: -.7em; content: "·"; color: var(--secondary); }
+#playerstats .ally-title { font-size: 1.08em; font-weight: 600; }
+#playerstats .ally-history, #playerstats .ally-caption { color: #c0c6ce; font-size: .93em; }
+#playerstats .ally-metrics, #playerstats .ally-note {
+    margin-top: .35em;
+    border-top: 1px solid rgba(255,255,255,.15);
+    padding-top: .35em;
+}
+#playerstats .ally-exit { color: #ffad93; font-weight: 600; }
+#playerstats .ally-note span {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+    color: #ffdb91;
+    white-space: pre-line;
+}
 #game-replay-surface {
     position: absolute;
     top: 0;

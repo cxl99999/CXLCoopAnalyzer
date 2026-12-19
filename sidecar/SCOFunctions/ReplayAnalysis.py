@@ -9,6 +9,7 @@ import time
 import traceback
 
 from SCOFunctions.MLogging import Logger
+from SCOFunctions.performance_metrics import ACTIONS, Performance
 from SCOFunctions.S2Parser import s2_parse_replay
 from SCOFunctions.SC2Dictionaries import (COMasteryUpgrades, HFTS_Units, TUS_Units, UnitAddKillsTo, UnitCompDict, UnitNameDict, UnitsInWaves,
                                           amon_player_ids, prestige_upgrades)
@@ -348,6 +349,7 @@ def analyse_parsed_replay(filepath, replay, main_player_handles=None, print_kill
     glevig_spawns = set()
     broodlord_broodlings = set()
     user_leave_times = dict()
+    performance = {p: Performance(START_TIME) for p in (1, 2)}
     mind_controlled_units = set()
     zagaras_dummy_zerglings = set()
     unit_killed_by = dict()
@@ -386,12 +388,19 @@ def analyse_parsed_replay(filepath, replay, main_player_handles=None, print_kill
         if event['_gameloop'] / 16 > END_TIME:
             continue
 
+        if event['_event'] in ACTIONS and event['_gameloop'] / 16 >= START_TIME:
+            user = event['_userid']['m_userId'] + 1
+            if user in performance and user not in user_leave_times:
+                performance[user].action(event)
+
         # Counting vespene drones
         VespeneDroneIdentifier.event(event)
 
         # Save player stats for graphs
         if event['_event'] == 'NNet.Replay.Tracker.SPlayerStatsEvent':
             player = event['m_playerId']
+            if player in performance:
+                performance[player].stats(event['_gameloop'] / 16, event['m_stats'])
 
             if player == main_player:
                 mainStatsCounter.add_stats(kills=killcounts[player],
@@ -456,6 +465,8 @@ def analyse_parsed_replay(filepath, replay, main_player_handles=None, print_kill
             unit_id = unitid(event)
             _control_pid = event['m_controlPlayerId']
             unit_dict[unit_id] = [_unit_type, _control_pid]
+            if event['_event'] == 'NNet.Replay.Tracker.SUnitInitEvent' and _control_pid in performance and _control_pid not in user_leave_times:
+                performance[_control_pid].build(event['_gameloop'] / 16, _unit_type)
 
             # Track Murvar's spawns
             if _unit_type in {'DehakaLocust', 'DehakaCreeperFlying', 'DehakaLocustFlying', 'DehakaCreeper'}:
@@ -965,6 +976,11 @@ def analyse_parsed_replay(filepath, replay, main_player_handles=None, print_kill
     replay_report_dict['bonus'] = tuple(time.strftime('%M:%S', time.gmtime(i)) for i in bonus_timings)
     replay_report_dict['comp'] = get_enemy_comp(identified_waves)
     replay_report_dict['length'] = replay['accurate_length'] / 1.4
+    for p, activity in performance.items():
+        player = replay['players'][p]
+        player['performance'] = activity.result(
+            player.get('apm', 0), min(END_TIME, user_leave_times.get(p, END_TIME)),
+            (m['time'] for m in replay['messages'] if m['player'] == p))
     del replay['events']
     replay_report_dict['parser'] = replay
     replay_report_dict['mutators'] = replay['mutators']

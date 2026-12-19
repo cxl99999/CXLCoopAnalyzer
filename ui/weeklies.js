@@ -211,33 +211,29 @@ export class WeekliesController {
     const item = this._itemMap.get(name);
     const tr = this._rowMap.get(name);
     if (!item || !tr) return false;
-    if (this.selectedName === name && this._selectedRowEl === tr) {
-      return true;
+    if (this.selectedName !== name || this._selectedRowEl !== tr) {
+      this._selectedRowEl?.classList.remove("selected");
+      tr.classList.add("selected");
+      this._selectedRowEl = tr;
+      this.selectedName = name;
+      this._scheduleInspector(item);
     }
-    if (this._selectedRowEl) {
-      this._selectedRowEl.classList.remove("selected");
-    }
-    tr.classList.add("selected");
-    this._selectedRowEl = tr;
-    this.selectedName = name;
 
     if (opts.scrollIntoView) {
       const host = document.getElementById("weeklies-body");
       if (host) {
-        const headerH = 38;
-        const rowTop = tr.offsetTop;
-        const rowBottom = rowTop + tr.offsetHeight;
-        const viewTop = host.scrollTop + headerH;
-        const viewBottom = host.scrollTop + host.clientHeight;
-        if (rowTop < viewTop) {
-          host.scrollTop = Math.max(0, rowTop - headerH);
-        } else if (rowBottom > viewBottom) {
-          host.scrollTop = Math.max(0, rowBottom - host.clientHeight);
+        const top = host.getBoundingClientRect().top + host.clientTop;
+        const header = host.querySelector("thead th");
+        const viewTop = header ? header.getBoundingClientRect().bottom : top;
+        const viewBottom = top + host.clientHeight;
+        const row = tr.getBoundingClientRect();
+        if (row.top < viewTop) {
+          host.scrollTop -= Math.ceil(viewTop - row.top);
+        } else if (row.bottom > viewBottom) {
+          host.scrollTop += Math.ceil(row.bottom - viewBottom);
         }
       }
     }
-
-    this._scheduleInspector(item);
     return true;
   }
 
@@ -484,7 +480,7 @@ export class WeekliesController {
       <table class="data-table wk-table">
         <thead>
           <tr>
-            ${th("name", i18n.tr("Mutation"), "", false)}
+            ${th("name", i18n.tr("Mutation name"), "", false)}
             ${th("map", i18n.tr("Map"), "", false)}
             ${th("wins", i18n.tr("W"), "center", true)}
             ${th("losses", i18n.tr("L"), "center", true)}

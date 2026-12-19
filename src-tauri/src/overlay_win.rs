@@ -257,16 +257,18 @@ pub fn show_overlay_no_activate(
     let hwnd = hwnd_of(win)?;
     let (x, y, w, h) = rect;
     unsafe {
-        // Show without activating and place above borderless fullscreen windows
-        let _ = SetWindowPos(
-            hwnd,
-            Some(HWND_TOPMOST),
-            x,
-            y,
-            w,
-            h,
+        // Moving between monitors can trigger a synchronous DPI resize. Correct it once.
+        let place = || SetWindowPos(
+            hwnd, Some(HWND_TOPMOST), x, y, w, h,
             SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_FRAMECHANGED,
         );
+        let _ = place();
+        let mut actual = RECT::default();
+        if GetWindowRect(hwnd, &mut actual).is_ok()
+            && (actual.right - actual.left, actual.bottom - actual.top) != (w, h)
+        {
+            let _ = place();
+        }
     }
     // Re-assert WebView2 bounds & transparent background after resize
     let _ = win.with_webview(move |wv| unsafe {
