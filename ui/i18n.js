@@ -273,6 +273,7 @@ export const UI_ZH = {
   "Close": "关闭",
   "Refresh": "刷新",
   "No chat messages": "本局录像中没有聊天记录",
+  "Support me": "支持我",
   "Forked from Maguro's SCO": "基于 Maguro 的 SCO",
   "English": "英语",
   "unit_s": "秒",

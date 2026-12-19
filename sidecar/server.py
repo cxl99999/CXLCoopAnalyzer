@@ -292,7 +292,7 @@ def bootstrap_data_dir(data_dir: Path, allow_import: bool = True) -> dict:
                         raise RuntimeError(f"Backup SHA-256 verification failed for {rel}")
                     total_bytes += src.stat().st_size
                 info = {
-                    "version": "2026.12.19.2",
+                    "version": "2026.12.19.3",
                     "backed_up": True,
                     "backup_dir": str(bk_dir),
                     "timestamp": ts,
@@ -304,7 +304,7 @@ def bootstrap_data_dir(data_dir: Path, allow_import: bool = True) -> dict:
             else:
                 data_dir.mkdir(parents=True, exist_ok=True)
                 info = {
-                    "version": "2026.12.19.2",
+                    "version": "2026.12.19.3",
                     "backed_up": False,
                     "reason": "fresh_install",
                     "timestamp": time.strftime("%Y%m%d_%H%M%S", time.localtime()),
@@ -316,7 +316,7 @@ def bootstrap_data_dir(data_dir: Path, allow_import: bool = True) -> dict:
         else:
             data_dir.mkdir(parents=True, exist_ok=True)
             info = {
-                "version": "2026.12.19.2",
+                "version": "2026.12.19.3",
                 "backed_up": False,
                 "reason": "fresh_install",
                 "timestamp": time.strftime("%Y%m%d_%H%M%S", time.localtime()),

@@ -1,10 +1,10 @@
 THIRD-PARTY NOTICES AND LICENSES
 ================================
 
-CXL Coop Analyzer (version 2026.12.19.2) is free software licensed under the
+CXL Coop Analyzer (version 2026.12.19.3) is free software licensed under the
 GNU General Public License v3.0 (GPL-3.0). See the accompanying LICENSE file
 for full license terms. The complete corresponding source code of this release
-is available at https://github.com/cxl99999/CXLCoopAnalyzer (tag v2026.12.19.2).
+is available at https://github.com/cxl99999/CXLCoopAnalyzer (tag v2026.12.19.3).
 
 1. Upstream Project & Core Algorithms
 -------------------------------------

@@ -233,7 +233,7 @@ function translateStaticUI() {
   document.getElementById("lang-en").classList.toggle("active", i18n.lang === "en");
   document.getElementById("lang-zh").classList.toggle("active", i18n.lang === "zh");
   document.getElementById("footer-version").textContent =
-    i18n.lang === "zh" ? "版本 2026.12.19.2" : "Version 2026.12.19.2";
+    i18n.lang === "zh" ? "版本 2026.12.19.3" : "Version 2026.12.19.3";
   populateDifficultyDropdown();
   updateOverlayActionButtons();
   if (lastBackfillState) updateBackfillBar(lastBackfillState);

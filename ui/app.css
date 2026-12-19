@@ -256,7 +256,7 @@ html, body {
 /* Footer */
 #sidebar-footer {
   margin-top: auto;
-  padding: 10px 6px 2px;
+  padding: 10px 2px 2px;
   border-top: 1px solid var(--line);
   font-size: calc(11px * var(--scale));
   color: var(--muted);
