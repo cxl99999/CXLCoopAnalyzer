@@ -226,12 +226,12 @@ fn main() {
     cxl_coop_analyzer_wv2::sidecar::append_startup_log(&format!(
         "entry version={} webview2={} job_ok={} takeover={} exe={}",
         cxl_coop_analyzer_wv2::takeover::APP_VERSION_DISPLAY,
-        wv2_ver.unwrap_or_default(),
+        wv2_ver.as_deref().unwrap_or_default(),
         job_res.is_ok(),
         takeover_res.get("already_done").and_then(|v| v.as_bool()).map(|b| if b { "existing" } else { "fresh_or_backed_up" }).unwrap_or("ok"),
         std::env::current_exe()
             .map(|p| p.display().to_string())
             .unwrap_or_default()
     ));
-    cxl_coop_analyzer_wv2::run();
+    cxl_coop_analyzer_wv2::run(wv2_ver);
 }

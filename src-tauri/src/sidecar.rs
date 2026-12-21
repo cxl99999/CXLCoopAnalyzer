@@ -183,6 +183,7 @@ struct SidecarProc {
 }
 
 pub struct SidecarManager {
+    pub(crate) telemetry: crate::telemetry_host::Host,
     proc: Mutex<Option<SidecarProc>>,
     // No blocking pipe I/O under this lock. Shutdown can always reach the child
     // even if another thread is waiting for ready or blocked writing a request.
@@ -195,8 +196,9 @@ pub struct SidecarManager {
 }
 
 impl SidecarManager {
-    pub fn new() -> Self {
+    pub(crate) fn new(test_mode: bool, webview2: Option<String>) -> Self {
         Self {
+            telemetry: crate::telemetry_host::Host::new(test_mode, webview2),
             proc: Mutex::new(None),
             child: Mutex::new(None),
             pid: Arc::new(AtomicU32::new(0)),
@@ -238,6 +240,7 @@ impl SidecarManager {
             }
             Err(error) => {
                 self.kill_child();
+                self.telemetry.start_failed();
                 *self.last_failure.lock().unwrap() = Some((Instant::now(), error.clone()));
                 append_startup_log(&format!("sidecar.start_failed {error}"));
                 Err(error)
@@ -265,6 +268,10 @@ impl SidecarManager {
             .map_err(|e| format!("open sidecar_stderr.log failed: {e}"))?;
 
         let mut cmd = Command::new(&py_exe);
+        cmd.env("CXL_TELEMETRY_HOST", "1");
+        if self.telemetry.test_mode {
+            cmd.env("CXL_TELEMETRY_TEST", "1");
+        }
         // -B: never write .pyc bytecode into the (potentially read-only) installation directory.
         // -I: isolated mode (ignores user PYTHONPATH/PYTHONHOME).
         // -X utf8 -u: force UTF-8 stdio and unbuffered line streaming.
@@ -366,6 +373,7 @@ impl SidecarManager {
 
         match ready_rx.recv_timeout(READY_TIMEOUT) {
             Ok(true) => {
+                self.telemetry.sidecar_ready();
                 append_startup_log(&format!("sidecar.ready sidecar_pid={pid}"));
                 Ok(SidecarProc { stdin, pid, pending })
             }
@@ -422,6 +430,7 @@ impl SidecarManager {
                 if let Ok(mut map) = pending.lock() {
                     map.remove(&id);
                 }
+                self.telemetry.rpc_failed();
                 return Err(format!("sidecar RPC timeout during {method}"));
             }
         };
@@ -429,6 +438,7 @@ impl SidecarManager {
         if parsed.get("ok").and_then(|v| v.as_bool()) == Some(true) {
             Ok(parsed.get("result").cloned().unwrap_or(Value::Null))
         } else {
+            self.telemetry.rpc_failed();
             let err = parsed
                 .get("error")
                 .and_then(|v| v.as_str())

@@ -4,6 +4,7 @@ import { WeekliesController } from "./weeklies.js";
 import { PlayersController } from "./players.js";
 import { SettingsController } from "./settings.js";
 import { LinksController } from "./links.js";
+import { TelemetryController } from "./telemetry.js";
 
 const invoke = window.__TAURI__.core.invoke;
 const listen = window.__TAURI__.event.listen;
@@ -35,6 +36,7 @@ let weekliesCtrl = null;
 let playersCtrl = null;
 let settingsCtrl = null;
 let linksCtrl = null;
+let telemetryCtrl = null;
 
 const state = {
   games: [],
@@ -233,7 +235,7 @@ function translateStaticUI() {
   document.getElementById("lang-en").classList.toggle("active", i18n.lang === "en");
   document.getElementById("lang-zh").classList.toggle("active", i18n.lang === "zh");
   document.getElementById("footer-version").textContent =
-    i18n.lang === "zh" ? "版本 2026.12.19.3" : "Version 2026.12.19.3";
+    i18n.lang === "zh" ? "版本 2026.12.20" : "Version 2026.12.20";
   populateDifficultyDropdown();
   updateOverlayActionButtons();
   if (lastBackfillState) updateBackfillBar(lastBackfillState);
@@ -242,6 +244,7 @@ function translateStaticUI() {
   if (playersCtrl) playersCtrl.onLanguageChanged();
   if (settingsCtrl) settingsCtrl.onLanguageChanged();
   if (linksCtrl) linksCtrl.onLanguageChanged();
+  telemetryCtrl?.renderStatus();
 }
 
 function updateOverlayActionButtons() {
@@ -360,7 +363,7 @@ function mergeReplay(p, insert) {
   if (p.counts) state.counts = p.counts;
 }
 
-function applySnapshot(res) {
+function applySnapshot(res, reportSelection = true) {
   state.games = res.games || [];
   state.counts = res.counts || state.counts;
   for (const p of pendingUpdates) {
@@ -370,22 +373,25 @@ function applySnapshot(res) {
   pendingUpdates = null;
   state.gamesReady = true;
   updateNavBadges();
-  refilterAndRender();
+  refilterAndRender(reportSelection);
 }
 
-async function refreshAccountFolder() {
+async function refreshAccountFolder({ folderChanged = true } = {}) {
   const generation = ++snapshotGeneration;
   pendingUpdates = [];
   lastBackfillState = null;
   try {
     const res = await invoke("sidecar_get_games");
     if (generation !== snapshotGeneration) return;
-    applySnapshot(res);
+    applySnapshot(res, folderChanged);
     updateBackfillBar(lastBackfillState || res.backfill);
-    for (const ctrl of [statsCtrl, weekliesCtrl, playersCtrl]) {
+    for (const ctrl of [statsCtrl, weekliesCtrl]) {
       if (ctrl?.loaded) ctrl.refresh();
     }
-    showToast(i18n.lang === "zh" ? "账号目录已更新，录像监控已切换" : "Account folder updated. Replay monitoring switched.");
+    if (playersCtrl?.loaded) await playersCtrl.refresh();
+    if (folderChanged) {
+      showToast(i18n.lang === "zh" ? "账号目录已更新，录像监控已切换" : "Account folder updated. Replay monitoring switched.");
+    }
   } catch (e) {
     if (generation !== snapshotGeneration) return;
     pendingUpdates = null;
@@ -756,13 +762,16 @@ function switchPage(pageId) {
   if (pageId === "settings" && settingsCtrl) {
     settingsCtrl.refreshHotkeyStatuses();
   }
+  telemetryCtrl?.refresh();
 }
 
 async function saveSettingsPatch(patch) {
   try {
     const updated = await invoke("sidecar_save_settings", { patch });
     state.settings = updated;
+    return updated;
   } catch (e) {
+    if ("telemetry_asked" in patch) return null;
     if ("account_folder" in patch) throw e;
     showToast(String(e));
   }
@@ -984,6 +993,10 @@ function wireEvents() {
     if (statsCtrl) statsCtrl.onFullAnalysisProgress(ev.payload || {});
   });
 
+  listen("stats:ally_index_updated", () => {
+    if (state.activePage === "statistics") statsCtrl?.onAllyIndexUpdated();
+  });
+
   // Expose helper for QA/screenshot masking without exposing user player names
   window.cxlSetMaskNames = (enabled) => {
     maskNames = !!enabled;
@@ -1162,6 +1175,10 @@ async function bootstrap() {
     i18n,
     showToast,
     isMasked: () => maskNames,
+    getSettings: () => state.settings,
+    canMarkOwn: () => pendingUpdates === null,
+    saveSettingsPatch,
+    onOwnHandlesChanged: () => refreshAccountFolder({ folderChanged: false }),
     onCountsChanged: (n) => {
       const el = document.getElementById("badge-players");
       if (el) el.textContent = String(n);
@@ -1193,9 +1210,10 @@ async function bootstrap() {
     applyFontScale,
     updateOverlayActionButtons,
     captureOverlayScreenshot,
-    onAccountFolderChanged: refreshAccountFolder,
+    onAccountFolderChanged: () => refreshAccountFolder(),
   });
   settingsCtrl.init();
+  telemetryCtrl = new TelemetryController({ invoke, listen, i18n, state, saveSettingsPatch });
 
   linksCtrl = new LinksController({
     invoke,
@@ -1249,6 +1267,7 @@ async function bootstrap() {
   if (snapshotGeneration !== 0) return;
   window.__cxlPerf.gamesLoadedMs = Math.round(performance.now());
   applySnapshot(res);
+  if (playersCtrl.loaded) playersCtrl.render();
   if (res.account_folder && settingsCtrl) {
     settingsCtrl.setAppInfo(info, res.account_folder);
   }
@@ -1264,6 +1283,7 @@ async function bootstrap() {
       domMs: window.__cxlPerf.domReadyMs || 0,
       firstFrameMs: window.__cxlPerf.firstFrameMs || 0,
     }).catch(() => {});
+    telemetryCtrl.start();
   });
 }
 

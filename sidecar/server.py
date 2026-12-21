@@ -43,6 +43,7 @@ from hidden_features import (
     TwitchBotManager,
     upload_to_aom,
 )
+import telemetry
 
 
 def send_json(obj: dict) -> None:
@@ -125,7 +126,15 @@ def watch_parent_pid(pid: int) -> None:
     threading.Thread(target=_wait, name="parent-lifetime-watchdog", daemon=True).start()
 
 
+def _own_handles(values):
+    from ally_summary import ACCOUNT_HANDLE
+    if not isinstance(values, list):
+        return []
+    return list(dict.fromkeys(h for h in values if isinstance(h, str) and ACCOUNT_HANDLE.fullmatch(h)))
+
+
 SAFE_SETTINGS_KEYS = {
+    *telemetry.DEFAULTS,
     "account_folder",
     "language",
     "ui_font_percent",
@@ -136,6 +145,9 @@ SAFE_SETTINGS_KEYS = {
     "enable_logging",
     "show_session",
     "show_player_winrates",
+    "show_ally_level",
+    "ally_card_details",
+    "own_handles",
     "fast_expand",
     "show_mutator_details",
     "hide_overlay_masteries",
@@ -180,6 +192,7 @@ SAFE_SETTINGS_KEYS = {
 
 # v35 Round 31 defaults: Ctrl+\ for Show/Hide, all other hotkeys unset; P1 #00BB00, P2 #FFFF00.
 DEFAULT_SETTINGS = {
+    **telemetry.DEFAULTS,
     "account_folder": None,
     "language": "zh",
     "ui_font_percent": 100,
@@ -190,6 +203,9 @@ DEFAULT_SETTINGS = {
     "enable_logging": True,
     "show_session": True,
     "show_player_winrates": True,
+    "show_ally_level": True,
+    "ally_card_details": False,
+    "own_handles": [],
     "fast_expand": False,
     "show_mutator_details": False,
     "hide_overlay_masteries": False,
@@ -292,7 +308,7 @@ def bootstrap_data_dir(data_dir: Path, allow_import: bool = True) -> dict:
                         raise RuntimeError(f"Backup SHA-256 verification failed for {rel}")
                     total_bytes += src.stat().st_size
                 info = {
-                    "version": "2026.12.19.3",
+                    "version": "2026.12.20",
                     "backed_up": True,
                     "backup_dir": str(bk_dir),
                     "timestamp": ts,
@@ -304,7 +320,7 @@ def bootstrap_data_dir(data_dir: Path, allow_import: bool = True) -> dict:
             else:
                 data_dir.mkdir(parents=True, exist_ok=True)
                 info = {
-                    "version": "2026.12.19.3",
+                    "version": "2026.12.20",
                     "backed_up": False,
                     "reason": "fresh_install",
                     "timestamp": time.strftime("%Y%m%d_%H%M%S", time.localtime()),
@@ -316,7 +332,7 @@ def bootstrap_data_dir(data_dir: Path, allow_import: bool = True) -> dict:
         else:
             data_dir.mkdir(parents=True, exist_ok=True)
             info = {
-                "version": "2026.12.19.3",
+                "version": "2026.12.20",
                 "backed_up": False,
                 "reason": "fresh_install",
                 "timestamp": time.strftime("%Y%m%d_%H%M%S", time.localtime()),
@@ -404,6 +420,7 @@ class ReplayMonitor:
         self.sc2_api_enabled: bool = bool(self.game_url) and os.environ.get("CXL_WV2_DISABLE_SC2_API", "0") != "1"
         # Do not dispatch a background parse before the first client poll.
         self.in_match: bool = self.sc2_api_enabled
+        self.upload_paused = self.sc2_api_enabled
         self.startup_files = {}
         self._watch_thread: threading.Thread | None = None
         self._game_thread: threading.Thread | None = None
@@ -588,6 +605,7 @@ class ReplayMonitor:
         loading = any("ScreenLoading" in screen for screen in screens)
         if screens and not loading:
             return "idle", None
+        self.upload_paused = True
 
         try:
             game = self._read_client("/game")
@@ -619,6 +637,7 @@ class ReplayMonitor:
                     if (idle_samples >= self.IDLE_CONFIRMATIONS
                             and time.monotonic() - idle_since >= self.IDLE_SECONDS):
                         self._set_in_match(False)
+                        self.upload_paused = False
                 else:
                     idle_samples = 0
                     self._set_in_match(state != "replay")
@@ -655,8 +674,10 @@ class ReplayMonitor:
             except (http.client.HTTPException, OSError, ValueError, TypeError, AttributeError):
                 # Neither a timeout nor a malformed reply confirms a lobby or
                 # starts a new match. Preserve pause state and notification.
+                self.upload_paused = True
                 idle_samples = 0
             except Exception as exc:
+                self.upload_paused = True
                 idle_samples = 0
                 self.engine._append_log(f"Client poll failed: {type(exc).__name__}")
             finally:
@@ -1233,8 +1254,10 @@ class SidecarEngine:
         self.session_games = {"Victory": 0, "Defeat": 0}
         self._incoming_hashes = set()
         self.ally_index = None
+        self._self_comparison_requested = False
         self.last_ally_playerdata = None
         self.last_ally_reason = "not_started"
+        self._live_slots = None
         self.full_analysis_running = False
         self.full_analysis_stop = threading.Event()
         self.full_analysis_status_text = ""
@@ -1248,6 +1271,7 @@ class SidecarEngine:
         self.twitch_bot.configure(self.settings)
         self.monitor = ReplayMonitor(self)
         self.backfill = BackfillCoordinator(self)
+        self.upload = telemetry.Outbox(self)
 
     def _append_log(self, line: str) -> None:
         if not getattr(self, "settings", {}).get("enable_logging", True):
@@ -1366,6 +1390,8 @@ class SidecarEngine:
             pct = int(round(float(loaded["font_scale"]) * 100))
             cfg["ui_font_percent"] = max(80, min(150, pct))
         self._extra_settings = extra
+        cfg["own_handles"] = _own_handles(cfg.get("own_handles"))
+        telemetry.normalize(cfg)
         ss = cfg.get("screenshot_folder")
         if not ss or not os.path.isdir(str(ss)):
             cfg["screenshot_folder"] = str(default_desktop_dir())
@@ -1388,6 +1414,8 @@ class SidecarEngine:
             previous = self.settings.copy()
             account_changed = False
             for k, v in (patch or {}).items():
+                if k in telemetry.DEFAULTS:
+                    continue  # Only typed consent changes can affect upload settings.
                 if k in SAFE_SETTINGS_KEYS:
                     if k == "account_folder" and v != self.settings.get("account_folder"):
                         account_changed = True
@@ -1399,6 +1427,8 @@ class SidecarEngine:
                         cur = dict(self.settings.get("twitchbot") or DEFAULT_TWITCHBOT_CONFIG)
                         cur.update(v)
                         self.settings["twitchbot"] = cur
+                    elif k == "own_handles":
+                        self.settings[k] = _own_handles(v)
                     elif k == "player_notes" and isinstance(v, dict):
                         self.settings["player_notes"] = {
                             str(nk): str(nv) for nk, nv in v.items() if nk and isinstance(nv, str) and nv.strip()
@@ -1408,23 +1438,32 @@ class SidecarEngine:
             if not self.settings.get("screenshot_folder"):
                 self.settings["screenshot_folder"] = str(default_desktop_dir())
             try:
+                if any(key in (patch or {}) for key in telemetry.FLAGS):
+                    telemetry.patch_consent(self.settings, patch)
                 self._write_settings_locked()
             except Exception:
                 self.settings = previous
                 raise
+            if any(key in (patch or {}) for key in telemetry.FLAGS):
+                self.upload.configure(previous)
             self._sync_logging()
             self.fast_expand_mgr.configure(self.settings)
             self.twitch_bot.configure(self.settings)
             if "auto_backfill_kills" in (patch or {}):
                 self.backfill.set_enabled(bool(self.settings.get("auto_backfill_kills", True)))
 
+            identity_changed = any(self.settings.get(k) != previous.get(k) for k in ("main_names", "own_handles"))
+            if identity_changed:
+                self.upload.snapshots.pop("device", None)
             if account_changed and self.monitor.started and not os.environ.get("CXL_WV2_WATCH_DIR", "").strip():
                 from sco_brutal_plus import replay_library
                 new_acc = replay_library.account_folder(self.data_dir, self.settings.get("account_folder"))
                 self.monitor.set_watch_dir(str(new_acc))
-            elif self.settings.get("main_names") != previous.get("main_names") and self.analysis is not None:
+            elif identity_changed and self.analysis is not None:
                 self._refresh_ally_index(refresh_accounts=True)
-            return dict(self.settings)
+            if identity_changed and self._live_slots:
+                self.build_live_ally_winrates(self._live_slots)
+            return telemetry.public_settings(self.settings)
 
     def reset_settings(self) -> dict:
         with self.lock:
@@ -1436,7 +1475,9 @@ class SidecarEngine:
             cfg["twitchbot"] = dict(DEFAULT_TWITCHBOT_CONFIG)
             cfg["screenshot_folder"] = str(default_desktop_dir())
             cfg["player_notes"] = preserved_notes
+            cfg["own_handles"] = list(self.settings.get("own_handles") or [])
             cfg["account_folder"] = preserved_acc
+            cfg.update({k: self.settings[k] for k in telemetry.DEFAULTS if k in self.settings})
             previous = self.settings
             self.settings = cfg
             try:
@@ -1450,7 +1491,7 @@ class SidecarEngine:
             self.backfill.set_enabled(bool(self.settings.get("auto_backfill_kills", True)))
             if had_names and self.analysis is not None:
                 self._refresh_ally_index(refresh_accounts=True)
-            return dict(self.settings)
+            return telemetry.public_settings(self.settings)
 
     def _ensure_loaded(self):
         with self.lock:
@@ -1495,6 +1536,7 @@ class SidecarEngine:
             if self.settings.get("full_analysis_atstart"):
                 self.control_full_analysis("start")
             self.backfill.start_initial()
+            self.upload.configure()
 
     def _project_folder(self, folder, records):
         """Share the startup projection with runtime changes. Keep other folders on disk."""
@@ -2000,7 +2042,11 @@ class SidecarEngine:
         from ally_summary import AllyIndex
         a = self.analysis
         if refresh_accounts:
-            a.refresh_local_accounts(self.store.root)
+            marked = set(self.settings.get("own_handles") or ())
+            if marked:
+                a.refresh_local_accounts(self.store.root, marked)
+            else:
+                a.refresh_local_accounts(self.store.root)
             # A custom folder may have neither account directories nor owner paths.
             # Use only explicitly configured names, never infer owners by frequency.
             if not a.main_handles and not a.main_names:
@@ -2010,6 +2056,10 @@ class SidecarEngine:
                 if isinstance(names, list):
                     a.main_names = {n.strip() for n in names if isinstance(n, str) and n.strip()}
         self.ally_index = AllyIndex(a.ReplayDataAll, a.main_names, a.main_handles)
+        if getattr(self, "_self_comparison_requested", False):
+            send_json({"event": "ally_index_updated"})
+        if hasattr(self, "upload"):
+            self.upload.changed()
 
     def _no_ally_summary(self, reason):
         with self.lock:
@@ -2017,10 +2067,12 @@ class SidecarEngine:
                 self._append_log(f"[ally] skipped reason={reason}")
             self.last_ally_reason = reason
             self.last_ally_playerdata = None
+            if reason == "not_started":
+                self._live_slots = None
 
-    def _ally_summary(self, name):
+    def _ally_summary(self, name, handle=None):
         notes = self.settings.get("player_notes") or {}
-        return self.ally_index.summary(name, notes.get(name, ""))
+        return self.ally_index.summary(name, notes.get(name, ""), handle)
 
     def _replay_partner(self, digest):
         if self.ally_index is None:
@@ -2040,7 +2092,10 @@ class SidecarEngine:
             name, reason, excluded = self._replay_partner(replay_hash)
             if reason:
                 return {"data": None, "reason": reason}
-            data = self._ally_summary(name)
+            handle = self.ally_index.replay_handle(replay_hash)
+            if not handle and excluded == "archived":
+                handle = self.ally_index.archived_handle(self.analysis._match_by_hash[replay_hash].record)
+            data = self._ally_summary(name, handle)
             if excluded:
                 data["excluded"] = excluded
             return {"data": data, "reason": "ok"}
@@ -2049,7 +2104,9 @@ class SidecarEngine:
         from ally_summary import live_partner
         self._ensure_loaded()
         with self.lock:
-            name, reason = live_partner(sc2_players, self.analysis.main_names)
+            self._live_slots = [{k: p.get(k) for k in ("id", "type", "name")}
+                                for p in sc2_players if p.get("id") in (1, 2)]
+            name, reason = live_partner(self._live_slots, self.analysis.main_names)
             if not name:
                 self._no_ally_summary(reason)
                 return None
@@ -2181,6 +2238,8 @@ class SidecarEngine:
         with self.lock:
             for i in (1, 2):
                 record.players[i]["performance"] = formatted.players[i]["performance"]
+            if hasattr(self, "upload"):
+                self.upload.changed()
             return True
 
     def _commit_formatted_record(self, formatted, expected_hash: str | None = None) -> dict | None:
@@ -2770,6 +2829,8 @@ class SidecarEngine:
         with self.lock:
             wr_data = self.analysis.calculate_player_winrate_data() or {}
             main_names = set(self.analysis.main_names or set())
+            main_handles = set(self.analysis.main_handles)
+            marked = set(self.settings.get("own_handles") or ())
             notes = dict(self.settings.get("player_notes") or {})
 
         players_out = []
@@ -2801,11 +2862,13 @@ class SidecarEngine:
                     "last_ago": get_time_difference(h_date),
                 })
             handles_out.sort(key=lambda x: x["last_date"], reverse=True)
+            handles = set(_own_handles(list(pdata)))
             last_date = str(tot[6] or "")
             players_out.append({
                 "index": idx,
                 "name": str(pname),
-                "is_main": pname in main_names,
+                "is_main": pname in main_names or bool(handles & main_handles),
+                "marked_own": bool(handles) and handles <= marked,
                 "wins": w,
                 "losses": l,
                 "total": total_games,
@@ -2861,7 +2924,20 @@ class SidecarEngine:
         if method == "ping":
             return {"pong": True, "pid": os.getpid(), "data_dir": str(self.data_dir)}
         if method == "get_settings":
-            return dict(self.settings)
+            with self.lock:
+                return telemetry.public_settings(self.settings)
+        if method == "telemetry_hardware":
+            with self.lock:
+                self.upload.hardware = params.get("hardware") or {}
+                self.upload.wake.set()
+            return {"ok": True}
+        if method in ("telemetry_status", "telemetry_preview", "telemetry_forget"):
+            self._ensure_loaded()
+            if method == "telemetry_status":
+                return self.upload.status()
+            if method == "telemetry_preview":
+                return self.upload.preview()
+            return self.upload.forget()
         if method == "save_settings":
             return self.save_settings(params)
         if method == "reset_settings":
@@ -2870,6 +2946,11 @@ class SidecarEngine:
             return self.get_games()
         if method == "get_statistics":
             return self.get_statistics(params)
+        if method == "get_self_comparison":
+            self._ensure_loaded()
+            with self.lock:
+                self._self_comparison_requested = True
+                return self.ally_index.self_comparison()
         if method == "get_weeklies":
             return self.get_weeklies()
         if method == "get_players":
@@ -2965,6 +3046,7 @@ def main():
             req = json.loads(line)
             req_id = req.get("id")
             if req.get("method") == "shutdown":
+                engine.upload.stop()
                 engine.backfill.stop()
                 engine.monitor.stop()
                 engine.twitch_bot.stop()
@@ -2979,6 +3061,7 @@ def main():
                 "error": str(exc),
                 "traceback": traceback.format_exc(),
             })
+    engine.upload.stop()
     engine.backfill.stop()
     engine.monitor.stop()
     engine.twitch_bot.stop()

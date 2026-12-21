@@ -177,6 +177,15 @@ const overlayCopy = {
         random: 'Randomized commander · {0} ({1})', uploaded: 'Replay uploaded successfully',
         uploadFailed: 'Replay upload failed · {0}',
         ally: 'Ally {0}',
+        relative: 'Relative level {0} / 5',
+        confidence_low: 'Low confidence ({0})', confidence_medium: 'Medium confidence ({0})',
+        confidence_high: 'High confidence ({0})',
+        level1: 'Contributes much less than you', level2: 'Contributes a little less than you',
+        level3: 'About the same as you', level4: 'Contributes more than you', level5: 'Contributes much more than you',
+        noEstimate: 'No comparable data yet, no estimate',
+        levelNote: 'AI-generated, for reference only. It compares past contributions with yours and is not a rating of the player.',
+        effectiveApm: 'Effective APM {0}', typicalApm: ' · typical for commander {0}',
+        pair: '{0} Ally {1} · You {2}',
         games: '{0} games', oneGame: '1 game', recordWL: '{0}W {1}L', frequent: 'Most played: {0}',
         lastGame: 'Last teamed up {0}', today: 'today', yesterday: 'yesterday', daysAgo: '{0} days ago',
         army8: 'Army at 8 min', killShare: 'Kill share', compared: '± vs. commander median · All allies for APM or small samples',
@@ -202,12 +211,21 @@ const overlayCopy = {
         random: '随机指挥官 · {0}（{1}）', uploaded: '录像上传成功',
         uploadFailed: '录像上传失败 · {0}',
         ally: '队友 {0}',
+        relative: '相对水平 {0} / 5',
+        confidence_low: '置信度低（{0} 局）', confidence_medium: '置信度中（{0} 局）',
+        confidence_high: '置信度高（{0} 局）',
+        level1: '贡献明显低于你', level2: '贡献略低于你', level3: '与你相当',
+        level4: '贡献高于你', level5: '贡献明显高于你',
+        noEstimate: '暂无可比数据，无法估算相对水平',
+        levelNote: 'AI 生成，仅供参考。只反映历史对局中与你的贡献对比，不代表玩家的绝对水平。',
+        effectiveApm: '有效操作 EPM {0}', typicalApm: ' · 同指挥官常见 {0}',
+        pair: '{0} 队友 {1} · 你 {2}',
         games: '合作 {0} 局', oneGame: '合作 1 局', recordWL: '{0} 胜 {1} 负', frequent: '常用：{0}',
         lastGame: '上次合作 {0}', today: '今天', yesterday: '昨天', daysAgo: '{0} 天前',
         army8: '8 分钟部队', killShare: '击杀占比', compared: '± 对比同指挥官中位数，APM 或样本不足时对比全体队友',
         redundant: '冗余', workers6: '6 分钟农民', expansion: '二矿', none: '无',
         afk: '挂机', longest: '最长', parsedGames: '详细数据 {0}/{1} 局',
-        earlyExit: '队友曾中途退出 {0} 次', note: '备注：{0}',
+        earlyExit: '中途退出 {0} 次', note: '备注：{0}',
         shortLoss: '其中 {0} 局在 5 分钟内失败，未记录到队友先退出',
         army: '部队价值', supply: '已用人口', killed: '击杀数',
         mining: '资源采集速率', minerals: '晶体矿', vespene: '高能瓦斯', resources: '资源',
@@ -220,6 +238,8 @@ const overlayCopy = {
 let appReplay = null;
 let lastPlayerStats = null;
 let playerStatsTimer = null;
+let showAllyLevel = true;
+let allyCardDetails = false;
 let lastUpload = null;
 let loadingMap = '';
 let replayHideTimer = null;
@@ -428,6 +448,7 @@ function renderPlayerStats(dat) {
             line.appendChild(span);
         }
         if (line.childElementCount) element.appendChild(line);
+        return line;
     }
     function delta(ratio) {
         if (!Number.isFinite(ratio)) return '';
@@ -451,6 +472,37 @@ function renderPlayerStats(dat) {
             : window.cxlAllyMessage(dat.reason || 'no_history', document.documentElement.lang));
     } else {
         row('ally-title', formatCopy('ally', dat.name), games(dat.n), formatCopy('recordWL', dat.wins, dat.n - dat.wins));
+    }
+    if (showAllyLevel && (dat.n || (dat.name && !dat.reason))) {
+        if (dat.level_games > 0 && Number.isInteger(dat.level) && dat.level >= 1 && dat.level <= 5) {
+            const count = zh ? dat.level_games : games(dat.level_games);
+            const line = row('ally-level', formatCopy('relative', dat.level),
+                formatCopy('level' + dat.level), formatCopy('confidence_' + dat.level_confidence, count));
+            const scale = line.children[0];
+            scale.className = 'ally-scale';
+            scale.style.setProperty('--level-fill', (dat.level * 20) + '%');
+            if (dat.level_confidence === 'low') scale.style.opacity = '0.68';
+            row('ally-disclaimer', formatCopy('levelNote'));
+        } else {
+            row('ally-level', formatCopy('noEstimate'));
+        }
+    }
+    if (dat.n) {
+        const share = Number.isFinite(dat.kill_share) ? Math.round(100 * dat.kill_share) : null;
+        row('ally-comparison',
+            share != null && formatCopy('pair', formatCopy('killShare'), share + '%', (100 - share) + '%'),
+            Number.isFinite(dat.ally_epm) && formatCopy('effectiveApm', Math.round(dat.ally_epm)) +
+                (Number.isFinite(dat.epm_norm) ? formatCopy('typicalApm', Math.round(dat.epm_norm)) : ''),
+            dat.left > 0 && formatCopy('earlyExit', zh ? dat.left : games(dat.left)));
+    }
+    if (dat.note) row('ally-note', formatCopy('note', dat.note));
+    if (dat.excluded === "archived") row('ally-caption', zh ? '所选这局是归档记录，未计入统计'
+        : 'The selected game is archived and is not included in these stats.');
+    if (dat.excluded === "difficulty") row('ally-caption', zh ? '这局难度不计入统计'
+        : 'This difficulty is not included in these stats.');
+    if (dat.excluded === "invalid") row('ally-caption', zh ? '所选这局开局即结束或双方均无操作，未计入统计'
+        : 'This game ended immediately or had no activity and is excluded from these stats.');
+    if (allyCardDetails && dat.n) {
         const common = (dat.common || []).map(([cmd, n]) => scoDisplayName('terms', cmd) + ' ' + n);
         const last = dat.days === 0 ? formatCopy('today') : dat.days === 1 ? formatCopy('yesterday') :
             formatCopy('daysAgo', dat.days);
@@ -462,7 +514,6 @@ function renderPlayerStats(dat) {
         const p = dat.performance;
         if (p?.n) {
             row('ally-details', p.n !== dat.n && formatCopy('parsedGames', p.n, dat.n),
-                metric('eAPM', p.eapm, p.eapm_rel),
                 metric(formatCopy('redundant'), p.redundancy, null, v => Math.round(v * 100) + '%'),
                 metric(formatCopy('workers6'), p.workers6, p.workers6_rel),
                 p.expansion == null ? formatCopy('expansion') + ' ' + formatCopy('none') :
@@ -471,22 +522,18 @@ function renderPlayerStats(dat) {
                 p.afk_longest > 0 && metric(formatCopy('longest'), p.afk_longest, p.afk_longest_rel, time));
         }
         if (compared) row('ally-caption', formatCopy('compared'));
-        if (dat.left) row('ally-exit', formatCopy('earlyExit', zh ? dat.left : games(dat.left)));
         if (dat.short_losses) row('ally-history', formatCopy('shortLoss',
             zh ? dat.short_losses : games(dat.short_losses)));
     }
-    if (dat.note) row('ally-note', formatCopy('note', dat.note));
-    if (dat.excluded === "archived") row('ally-caption', zh ? '所选这局是归档记录，未计入统计'
-        : 'The selected game is archived and is not included in these stats.');
-    if (dat.excluded === "difficulty") row('ally-caption', zh ? '这局难度不计入统计'
-        : 'This difficulty is not included in these stats.');
-    if (dat.excluded === "invalid") row('ally-caption', zh ? '所选这局开局即结束或双方均无操作，未计入统计'
-        : 'This game ended immediately or had no activity and is excluded from these stats.');
 }
 
 function initColorsDuration(data) {
     if (data.game_names) gameNames = data.game_names;
+    if (data.showAllyLevel != null) showAllyLevel = !!data.showAllyLevel;
+    if (data.allyCardDetails != null) allyCardDetails = !!data.allyCardDetails;
+    // Language updates also redraw the active card. Keep its original expiry.
     if (data.language) scoSetLanguage(data.language);
+    else if (lastPlayerStats && showingWinrateStats) renderPlayerStats(lastPlayerStats);
     if (data.showMutatorDetails != null) showmutators = !!data.showMutatorDetails;
     if (data.workHeightRatio != null) {
         const clamped = Math.max(0.5, Math.min(1.0, Number(data.workHeightRatio) || 0.96));

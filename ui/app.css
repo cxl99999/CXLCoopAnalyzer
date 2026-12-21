@@ -1214,6 +1214,10 @@ body.light-theme .date-input {
 }
 
 /* Sub-tabs bar */
+#page-statistics {
+  container-type: inline-size;
+}
+
 .subtabs-bar {
   flex: none;
   display: flex;
@@ -1246,6 +1250,30 @@ body.light-theme .date-input {
   color: var(--ink);
   border-bottom-color: var(--focus);
   font-weight: 600;
+}
+
+/* Keep all eight tabs accessible when the labels no longer fit on one line. */
+@container (max-width: 68em) {
+  #stats-subtabs:lang(en) {
+    display: grid;
+    grid-template-columns: repeat(4, auto);
+  }
+}
+
+@container (max-width: 48em) {
+  #stats-subtabs {
+    display: grid;
+    grid-template-columns: repeat(4, auto);
+  }
+  #stats-subtabs .subtab-btn {
+    padding: 5px 6px;
+  }
+  #stats-pane-self_compare .data-table {
+    font-size: min(14px, 1.78cqw);
+  }
+  #stats-pane-self_compare .data-table :is(th, td) {
+    padding-inline: 5px;
+  }
 }
 
 .subtab-panes {
@@ -1397,6 +1425,35 @@ body.light-theme .date-input {
   padding: 8px 12px;
   font-size: calc(11.5px * var(--scale));
   color: var(--muted);
+}
+
+/* The comparison table's two header rows stick together. */
+#stats-pane-self_compare thead {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+#stats-pane-self_compare th {
+  position: static;
+}
+
+#stats-pane-self_compare th[scope="colgroup"] {
+  text-align: center;
+}
+
+#stats-pane-self_compare :is(th[scope="colgroup"], th[data-sort="kill_share"], th[data-sort="epm"],
+                             td:nth-child(3), td:nth-child(6)) {
+  border-left: 1px solid var(--line);
+}
+
+#stats-pane-self_compare th button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  cursor: inherit;
 }
 
 /* Map / Commander Banner in Stats Inspector */
@@ -2286,6 +2343,116 @@ body.light-theme .date-input {
 }
 
 /* Modals (Chat log & Diagnostics) */
+/* Native modal dialogs keep keyboard focus inside the current upload panel. */
+#telemetry-settings, .upload-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+#telemetry-settings {
+  margin-top: 4px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  min-width: 0;
+}
+
+#telemetry-settings h4, .upload-dialog :is(h2, h3, p) {
+  margin: 0;
+}
+
+#telemetry-settings .btn {
+  white-space: normal;
+  height: auto;
+  min-height: calc(32px * var(--scale));
+  padding: 5px 10px;
+}
+
+.upload-dialog {
+  width: min(94vw, 50em);
+  max-height: calc(100vh - 32px);
+  max-width: none;
+  padding: 18px 22px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  color: var(--ink);
+  background: var(--panel);
+  font: inherit;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.45);
+}
+
+.upload-dialog::backdrop { background: rgba(0, 0, 0, 0.57); }
+.upload-dialog h2 { font-size: 1.23em; }
+.upload-dialog h3 { font-size: 1em; }
+.upload-dialog p { color: var(--sub); }
+
+.upload-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.upload-option input {
+  flex: none;
+  margin: 0.17em 0 0;
+  font: inherit;
+  width: 1.08em;
+  height: 1.08em;
+  accent-color: var(--focus);
+}
+
+.upload-option small, #telemetry-status {
+  display: block;
+  margin-top: 3px;
+  color: var(--sub);
+  font-size: calc(12px * var(--scale));
+}
+
+.upload-link {
+  border: none;
+  padding: 2px 0;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.upload-link:hover { color: var(--ink); }
+:is(.upload-dialog, #telemetry-settings) :focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.upload-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.upload-actions .btn { min-width: 6em; }
+#forget-confirm, #prompt-error, #telemetry-status.error { color: var(--bad); }
+
+#telemetry-preview {
+  width: min(94vw, 68em);
+  padding: 0;
+  gap: 0;
+}
+#telemetry-preview pre {
+  user-select: text;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: calc(12px * var(--scale))/1.5 Consolas, monospace;
+  background: var(--bg);
+  padding: 12px;
+  border: 1px solid var(--line);
+}
+#telemetry-preview pre:empty { display: none; }
+
 .modal-backdrop {
   position: fixed;
   inset: 0;

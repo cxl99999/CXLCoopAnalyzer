@@ -94,6 +94,13 @@ export const UI_ZH = {
   "Map": "地图",
   "Allied commanders": "盟友指挥官",
   "My commanders": "我的指挥官",
+  "My performance": "我的表现对比",
+  "Effective APM": "有效操作 EPM",
+  "Allies, same commander": "队友用同指挥官",
+  "Diff. (pp)": "差值（百分点）",
+  "Typical for commander": "同指挥官常见",
+  "Ratio": "比值",
+  "My performance note": "数据来自本机可解析的合作对局，范围与队友卡片相同，不随上方筛选变化。「队友用同指挥官」取各位队友的中位数，少于 3 位队友时不显示。仅根据本机录像估算，对局少时仅供参考。",
   "Difficulty and regions": "难度与地区",
   "Unit stats": "单位统计",
   "Amon stats": "埃蒙统计",
@@ -180,6 +187,9 @@ export const UI_ZH = {
   "Search for players": "搜索玩家或备注",
   "With notes only": "仅看有备注",
   "You": "本人",
+  "Mark as my account": "标记为我的账号",
+  "Unmark": "取消标记",
+  "Applies to all accounts listed below.": "适用于下方列出的所有账号。",
   "Last played": "最近对局",
   "#1 Com": "最常用指挥官",
   "Player note": "玩家备注",
@@ -189,6 +199,30 @@ export const UI_ZH = {
 
   // Settings page
   "General": "常规",
+  "Data upload": "数据上传",
+  "Help improve CXL Coop Analyzer": "帮助改进 CXL Coop Analyzer",
+  "Upload invitation": "你可以选择把下面两类数据发送给作者。两项都可以随时在「设置 → 常规」里关闭。",
+  "Device and usage statistics": "设备和使用统计",
+  "Device upload details": "系统版本、屏幕分辨率、电脑型号、程序设置，以及你的星际 II 账号 ID 和名字（含曾用名）。用来决定以后的功能怎么适配。",
+  "Match records": "对局记录",
+  "Match upload details": "历史和新对局的地图、胜负、难度、双方的账号 ID、名字、指挥官和数据。用来建立可查询的合作战绩库。不上传录像文件和聊天内容。",
+  "Preview data": "查看将发送的内容",
+  "Learn more": "了解详情",
+  "Don't send": "暂不发送",
+  "Confirm": "确定",
+  "Stop uploading and delete my data": "停止上传并删除我已上传的数据",
+  "Delete upload warning": "将停止两类上传，并请求删除本次安装上传的数据。其他人上传的相同对局会保留。本机的录像和统计不受影响。此操作无法撤销。",
+  "Cancel": "取消",
+  "Stop and delete": "停止并删除",
+  "Invalid upload credentials": "上传凭据无效",
+  "Uploads stopped. The deletion request will retry automatically.": "已停止上传，删除请求稍后自动重发。",
+  "Uploads stopped. No data to delete.": "已停止上传，没有需要删除的数据。",
+  "Stopping uploads and requesting deletion…": "正在停止上传并请求删除…",
+  "Loading preview…": "正在生成预览…",
+  "Preview unavailable. Please try again.": "暂时无法预览，请重试。",
+  "Could not save your choice. Please try again.": "未能保存你的选择，请重试。",
+  "Could not confirm deletion. Check the upload status and try again.": "未能确认删除结果，请检查上传状态并重试。",
+  "Upload status unavailable": "暂时无法获取上传状态",
   "Language": "语言",
   "Hotkeys": "热键",
   "Colors": "颜色",
@@ -221,6 +255,8 @@ export const UI_ZH = {
   "Off": "关闭",
   "Show session stats": "显示本次会话统计",
   "Show ally summary and notes": "显示队友摘要和备注",
+  "Show relative level": "显示相对水平",
+  "Show detailed stats on the ally card": "队友卡片显示详细数据",
   "Fast expand hints": "快速扩张提示",
   "Hide masteries on overlay": "在叠加层隐藏精通",
   "When on, the overlay does not show either player's mastery points": "开启后叠加层不显示双方的精通点数",
@@ -346,12 +382,17 @@ export class I18n {
 
   tr(key) {
     if (this.lang === "zh") return UI_ZH[key] || key;
+    if (key === "Upload invitation") return "Choose what to share with the author. You can turn either option off at any time in Settings → General.";
+    if (key === "Device upload details") return "Your OS version, screen resolution, computer model, app settings and StarCraft II account IDs and names, including past names. These help the author plan support for different devices.";
+    if (key === "Match upload details") return "Maps, results, difficulty and both players’ account IDs, names, commanders and stats from past and new matches. These help build a searchable co-op database. Replay files and chat stay on your PC.";
+    if (key === "Delete upload warning") return "Both uploads will stop and data from this installation will be deleted. Matches also uploaded by others will remain. This cannot be undone. Your local replays and stats are unaffected.";
     if (key === "Search placeholder") return "Map, mutator, weekly, player or commander";
     if (key === "Overlay interaction") return "Click-through mode (pass clicks to underlying game)";
     if (key === "Click-through hint") return "When click-through is enabled, mouse input passes straight through to the game below; switch to interactive to scroll unit tables.";
     if (key === "Screenshot hint") return "Capture the current overlay with a transparent background, without blank screenshots.";
     if (key === "Prestige popularity note") return "Prestige popularity is measured only after the patch introduced them.";
     if (key === "Ally freq note") return "* Frequency has been corrected for your commander preferences.";
+    if (key === "My performance note") return "This table uses the same local co-op replays as the ally card. The filters above do not apply. “Allies, same commander” shows the median kill share across allies and requires at least 3 allies. Differences are in percentage points. Estimates use only local replays and are less reliable with few games.";
     if (key === "Mind control note") return "* Kills from mind-controlled units are counted towards casters.";
     if (key === "Full analysis desc") return "Run full analysis to get more accurate game lengths and APM, and see additional statistics related to player and unit kills, bonus objectives and other.";
     if (key === "Mutation name") return "Mutation";

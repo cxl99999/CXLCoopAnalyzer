@@ -42,6 +42,9 @@ export class StatisticsController {
     this.amonSearch = "";
     this.mapSort = { key: "map_name", desc: false };
     this.myCmdSort = { key: "commander", desc: false };
+    this.comparisonSort = { key: "games", desc: true };
+    this.comparisonRows = null;
+    this.comparisonRequest = 0;
     this.allyCmdSort = { key: "commander", desc: false };
     this.unitSort = { key: "unit", desc: false };
     this.amonSort = { key: "created", desc: true };
@@ -188,9 +191,11 @@ export class StatisticsController {
       p.classList.toggle("active", p.id === `stats-pane-${tabId}`);
     });
     this.renderActivePane();
+    if (tabId === "self_compare") this.refreshComparison();
   }
 
   async ensureLoaded() {
+    if (this.activeTab === "self_compare") this.refreshComparison();
     if (!this.loaded && !this.loading) {
       await this.refresh();
     }
@@ -202,7 +207,7 @@ export class StatisticsController {
       this.data = await this.ctx.invoke("sidecar_get_statistics", { filters: this.filters });
       this.loaded = true;
       this.renderHeader();
-      this.renderActivePane();
+      if (this.activeTab !== "self_compare") this.renderActivePane();
     } catch (e) {
       const host = document.getElementById("stats-pane-maps");
       const errPfx = this.ctx.i18n.lang === "zh" ? "统计加载错误：" : "Statistics error: ";
@@ -228,10 +233,8 @@ export class StatisticsController {
     }
     const allyIn = document.getElementById("sf-ally-name");
     if (allyIn) allyIn.placeholder = i18n.tr("Filter by ally player name");
-    if (this.data) {
-      this.renderHeader();
-      this.renderActivePane();
-    }
+    if (this.data) this.renderHeader();
+    this.renderActivePane();
   }
 
   onFullAnalysisProgress(ev) {
@@ -289,6 +292,7 @@ export class StatisticsController {
   }
 
   renderActivePane() {
+    if (this.activeTab === "self_compare") return this.renderComparison();
     if (!this.data) return;
     switch (this.activeTab) {
       case "maps":
@@ -328,6 +332,102 @@ export class StatisticsController {
       stateObj.key = key;
       stateObj.desc = defaultDesc;
     }
+  }
+
+  // This pane follows the ally index, independently of the statistics filters.
+  onAllyIndexUpdated() {
+    if (this.activeTab === "self_compare") this.refreshComparison();
+  }
+
+  async refreshComparison() {
+    const request = ++this.comparisonRequest;
+    try {
+      const rows = await this.ctx.invoke("sidecar_get_self_comparison");
+      if (request !== this.comparisonRequest) return;
+      this.comparisonRows = rows.map((r) => ({
+        ...r,
+        difference: r.kill_share != null && r.ally_kill_share != null ? r.kill_share - r.ally_kill_share : null,
+        ratio: r.epm != null && r.epm_norm > 0 ? r.epm / r.epm_norm : null,
+      }));
+      if (this.activeTab === "self_compare") this.renderComparison();
+    } catch (e) {
+      if (request !== this.comparisonRequest) return;
+      this.comparisonRows = null;
+      const host = document.getElementById("stats-pane-self_compare");
+      const prefix = this.ctx.i18n.lang === "zh" ? "统计加载错误：" : "Statistics error: ";
+      host.innerHTML = `<div class="empty-state">${prefix}${esc(e)}</div>`;
+    }
+  }
+
+  renderComparison() {
+    const host = document.getElementById("stats-pane-self_compare");
+    const { i18n } = this.ctx;
+    const zh = i18n.lang === "zh";
+    if (!this.comparisonRows?.length) {
+      const label = this.comparisonRows ? "No matching games" : "Loading replays…";
+      host.innerHTML = `<div class="empty-state">${esc(i18n.tr(label))}</div>`;
+      return;
+    }
+    const sort = this.comparisonSort;
+    const rows = [...this.comparisonRows];
+    rows.sort((a, b) => {
+      const x = a[sort.key], y = b[sort.key];
+      if (x == null || y == null) return Number(x == null) - Number(y == null);
+      const cmp = sort.key === "commander" ? labelOrder[i18n.lang].compare(i18n.term(x), i18n.term(y)) : x - y;
+      return sort.desc ? -cmp : cmp;
+    });
+    const pct = (v) => Math.round(100 * v) + "%";
+    const gap = (v) => {
+      const points = Math.round(Math.abs(v) * 100);
+      return points ? (v < 0 ? "−" : "+") + points : "0";
+    };
+    const cell = (v, format = fmtInt) => `<td class="num-col num">${v == null ? "–" : format(v)}</td>`;
+    const header = (key, label, span = 1) => {
+      const active = sort.key === key;
+      const order = active ? (sort.desc ? "descending" : "ascending") : "none";
+      return `<th scope="col" rowspan="${span}" data-sort="${key}" aria-sort="${order}"
+        class="sortable ${key === "commander" ? "" : "num-col"} ${active ? "sorted" : ""}">
+        <button type="button">${esc(label)}</button></th>`;
+    };
+    const you = zh ? "你" : "You";
+    const top = host.querySelector(".stats-table-scroll")?.scrollTop || 0;
+    host.innerHTML = `
+      <div class="stats-table-scroll">
+        <table class="data-table">
+          <thead>
+            <tr>
+              ${header("commander", i18n.tr("Commander"), 2)}
+              ${header("games", zh ? "局数" : "Games", 2)}
+              <th scope="colgroup" colspan="3">${esc(i18n.tr("Kill share"))}</th>
+              <th scope="colgroup" colspan="3">${esc(i18n.tr("Effective APM"))}</th>
+            </tr>
+            <tr>
+              ${header("kill_share", you)}
+              ${header("ally_kill_share", i18n.tr("Allies, same commander"))}
+              ${header("difference", i18n.tr("Diff. (pp)"))}
+              ${header("epm", you)}
+              ${header("epm_norm", i18n.tr("Typical for commander"))}
+              ${header("ratio", i18n.tr("Ratio"))}
+            </tr>
+          </thead>
+          <tbody>${rows.map((r) => `
+            <tr data-cmd="${esc(r.commander)}">
+              <td>${esc(i18n.term(r.commander))}</td>${cell(r.games)}
+              ${cell(r.kill_share, pct)}${cell(r.ally_kill_share, pct)}${cell(r.difference, gap)}
+              ${cell(r.epm)}${cell(r.epm_norm)}${cell(r.ratio, pct)}
+            </tr>`).join("")}</tbody>
+        </table>
+        <div class="table-footnote">${esc(i18n.tr("My performance note"))}</div>
+      </div>`;
+    host.querySelector(".stats-table-scroll").scrollTop = top;
+    host.querySelectorAll("th.sortable").forEach((th) => {
+      th.addEventListener("click", () => {
+        const key = th.dataset.sort;
+        this._toggleSort(sort, key, key !== "commander");
+        this.renderComparison();
+        host.querySelector(`th[data-sort="${key}"] button`).focus({ preventScroll: true });
+      });
+    });
   }
 
   // 1. MAPS SUB-TAB

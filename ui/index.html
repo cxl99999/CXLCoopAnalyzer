@@ -75,7 +75,7 @@
       </div>
 
       <footer id="sidebar-footer">
-        <div id="footer-version" class="num">版本 2026.12.19.3</div>
+        <div id="footer-version" class="num">版本 2026.12.20</div>
         <a id="footer-homepage" data-url="https://cxlcoop.com">cxlcoop.com</a>
         <a id="footer-support" data-url="https://cxlcoop.com/#support" data-tr="Support me">支持我</a>
         <a id="footer-upstream" data-url="https://github.com/FluffyMaguro/SC2_Coop_Overlay" data-tr="Forked from Maguro's SCO">基于 Maguro 的 SCO</a>
@@ -161,6 +161,22 @@
                 <label class="check-label"><input id="set-dark-theme" type="checkbox" checked /><span data-tr="Dark theme">深色主题</span></label>
                 <label class="check-label"><input id="set-auto-backfill" type="checkbox" checked /><span data-tr="Auto-fill kills and ally stats">自动补全击杀和队友数据</span></label>
               </div>
+              <section id="telemetry-settings" aria-labelledby="telemetry-title">
+                <h4 id="telemetry-title" data-tr="Data upload"></h4>
+                <label class="upload-option">
+                  <input type="checkbox" id="set-telemetry-device" disabled />
+                  <span><strong data-tr="Device and usage statistics"></strong><small data-tr="Device upload details"></small></span>
+                </label>
+                <label class="upload-option">
+                  <input type="checkbox" id="set-telemetry-matches" disabled />
+                  <span><strong data-tr="Match records"></strong><small data-tr="Match upload details"></small></span>
+                </label>
+                <div class="field-row">
+                  <button id="telemetry-preview-open" class="btn" data-tr="Preview data"></button>
+                  <button id="telemetry-forget-open" class="btn" data-tr="Stop uploading and delete my data" disabled></button>
+                </div>
+                <div id="telemetry-status" role="status"></div>
+              </section>
             </div>
           </div>
 
@@ -229,6 +245,10 @@
               <div class="field-row">
                 <label class="check-label"><input id="set-show-session" type="checkbox" checked /><span data-tr="Show session stats">显示本次会话统计</span></label>
                 <label class="check-label"><input id="set-show-winrates" type="checkbox" checked /><span data-tr="Show ally summary and notes">显示队友摘要和备注</span></label>
+              </div>
+              <div class="field-row">
+                <label class="check-label"><input id="set-show-ally-level" type="checkbox" checked /><span data-tr="Show relative level">显示相对水平</span></label>
+                <label class="check-label"><input id="set-ally-card-details" type="checkbox" /><span data-tr="Show detailed stats on the ally card">队友卡片显示详细数据</span></label>
               </div>
               <div class="field-row">
                 <label class="check-label"><input id="set-hide-masteries" type="checkbox" aria-describedby="hide-masteries-hint" /><span data-tr="Hide masteries on overlay">在叠加层隐藏精通</span></label>
@@ -362,6 +382,7 @@
           <button type="button" class="subtab-btn active" data-subtab="maps" data-tr="Maps">地图</button>
           <button type="button" class="subtab-btn" data-subtab="ally_cmd" data-tr="Allied commanders">盟友指挥官</button>
           <button type="button" class="subtab-btn" data-subtab="my_cmd" data-tr="My commanders">我的指挥官</button>
+          <button type="button" class="subtab-btn" data-subtab="self_compare" data-tr="My performance">我的表现对比</button>
           <button type="button" class="subtab-btn" data-subtab="diff_region" data-tr="Difficulty and regions">难度与地区</button>
           <button type="button" class="subtab-btn" data-subtab="units" data-tr="Unit stats">单位统计</button>
           <button type="button" class="subtab-btn" data-subtab="amon" data-tr="Amon stats">埃蒙统计</button>
@@ -372,6 +393,7 @@
           <div id="stats-pane-maps" class="subtab-pane active"><div class="empty-state" data-tr="Loading replays…">正在加载录像库…</div></div>
           <div id="stats-pane-ally_cmd" class="subtab-pane"></div>
           <div id="stats-pane-my_cmd" class="subtab-pane"></div>
+          <div id="stats-pane-self_compare" class="subtab-pane"></div>
           <div id="stats-pane-diff_region" class="subtab-pane"></div>
           <div id="stats-pane-units" class="subtab-pane"></div>
           <div id="stats-pane-amon" class="subtab-pane"></div>
@@ -442,6 +464,51 @@
       </section>
     </main>
   </div>
+
+  <dialog id="telemetry-prompt" class="upload-dialog" aria-labelledby="prompt-title" aria-describedby="prompt-intro">
+    <h2 id="prompt-title" data-tr="Help improve CXL Coop Analyzer"></h2>
+    <p id="prompt-intro" data-tr="Upload invitation"></p>
+    <label class="upload-option">
+      <input type="checkbox" id="prompt-device" autofocus />
+      <span><strong data-tr="Device and usage statistics"></strong><small data-tr="Device upload details"></small></span>
+    </label>
+    <label class="upload-option">
+      <input type="checkbox" id="prompt-matches" />
+      <span><strong data-tr="Match records"></strong><small data-tr="Match upload details"></small></span>
+    </label>
+    <div class="field-row">
+      <button id="prompt-preview" class="upload-link" data-tr="Preview data"></button>
+      <button id="prompt-details" class="upload-link" data-tr="Learn more"></button>
+    </div>
+    <div id="prompt-error" role="alert" hidden></div>
+    <div class="upload-actions">
+      <button class="btn" id="prompt-decline" data-tr="Don't send"></button>
+      <button class="btn primary" id="prompt-confirm" data-tr="Confirm"></button>
+    </div>
+  </dialog>
+
+  <dialog id="telemetry-preview" class="upload-dialog" aria-labelledby="preview-title">
+    <div class="modal-header">
+      <h2 id="preview-title" data-tr="Preview data"></h2>
+      <button id="telemetry-preview-close" class="btn" data-tr="Close" autofocus></button>
+    </div>
+    <div class="modal-body" tabindex="0">
+      <h3 data-tr="Device and usage statistics"></h3>
+      <pre id="preview-device"></pre>
+      <h3 data-tr="Match records"></h3>
+      <p id="preview-count" role="status"></p>
+      <pre id="preview-matches"></pre>
+    </div>
+  </dialog>
+
+  <dialog id="telemetry-forget" class="upload-dialog" aria-labelledby="forget-title" aria-describedby="forget-warning">
+    <h2 id="forget-title" data-tr="Stop uploading and delete my data"></h2>
+    <p id="forget-warning" data-tr="Delete upload warning"></p>
+    <div class="upload-actions">
+      <button id="forget-cancel" class="btn" data-tr="Cancel" autofocus></button>
+      <button id="forget-confirm" class="btn" data-tr="Stop and delete"></button>
+    </div>
+  </dialog>
 
   <!-- Chat Log Modal (Games Detail) -->
   <div id="chat-modal" class="modal-backdrop" role="dialog" aria-modal="true">

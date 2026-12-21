@@ -254,6 +254,8 @@ export class SettingsController {
     setChk("set-click-through", cfg.overlay_click_through !== false);
     setChk("set-show-session", cfg.show_session !== false);
     setChk("set-show-winrates", cfg.show_player_winrates !== false);
+    setChk("set-show-ally-level", cfg.show_ally_level !== false);
+    setChk("set-ally-card-details", cfg.ally_card_details === true);
     setChk("set-hide-masteries", !!cfg.hide_overlay_masteries);
     setChk("set-show-mutator-details", !!cfg.show_mutator_details);
     setChk("set-force-hide", !!cfg.force_hide_overlay);
@@ -655,6 +657,12 @@ export class SettingsController {
     });
     on("set-show-winrates", "change", (e) => {
       this.ctx.saveSettingsPatch({ show_player_winrates: e.target.checked });
+    });
+    on("set-show-ally-level", "change", (e) => {
+      this.ctx.saveSettingsPatch({ show_ally_level: e.target.checked });
+    });
+    on("set-ally-card-details", "change", (e) => {
+      this.ctx.saveSettingsPatch({ ally_card_details: e.target.checked });
     });
     on("set-hide-masteries", "change", (e) => {
       this.ctx.saveSettingsPatch({ hide_overlay_masteries: e.target.checked });

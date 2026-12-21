@@ -5,6 +5,7 @@ pub mod os_dialogs;
 pub mod overlay_win;
 pub mod sidecar;
 mod startup_ui;
+mod telemetry_host;
 pub mod takeover;
 
 use serde::{Deserialize, Serialize};
@@ -53,10 +54,13 @@ pub struct OverlayState {
     pub show_mutator_details: Mutex<bool>,
     pub hide_overlay_masteries: Mutex<bool>,
     pub show_player_winrates: Mutex<bool>,
+    show_ally_level: Mutex<bool>,
+    ally_card_details: Mutex<bool>,
     pub overlay_transitions: Mutex<String>,
     pub screenshot_folder: Mutex<PathBuf>,
     pub minimize_to_tray: Mutex<bool>,
     pub start_minimized: Mutex<bool>,
+    device_opt_in: AtomicBool,
     pub active_hotkey: Mutex<String>,
     pub hotkeys: Mutex<BTreeMap<String, Option<String>>>,
     pub hotkey_statuses: Mutex<Vec<Value>>,
@@ -122,10 +126,13 @@ impl OverlayState {
             show_mutator_details: Mutex::new(false),
             hide_overlay_masteries: Mutex::new(false),
             show_player_winrates: Mutex::new(true),
+            show_ally_level: Mutex::new(true),
+            ally_card_details: Mutex::new(false),
             overlay_transitions: Mutex::new("always".to_string()),
             screenshot_folder: Mutex::new(ss_dir),
             minimize_to_tray: Mutex::new(true),
             start_minimized: Mutex::new(false),
+            device_opt_in: AtomicBool::new(false),
             active_hotkey: Mutex::new("Ctrl+\\".to_string()),
             hotkeys: Mutex::new(hk_map),
             hotkey_statuses: Mutex::new(Vec::new()),
@@ -148,6 +155,12 @@ impl OverlayState {
     }
 
     pub fn apply_settings_json(&self, s: &Value) {
+        if s.get("telemetry_asked").is_some() {
+            self.device_opt_in.store(
+                s["telemetry_asked"] == true && s["telemetry_device"] == true,
+                Ordering::Release,
+            );
+        }
         if let Some(op) = s.get("overlay_opacity").and_then(|v| v.as_f64()) {
             *self.opacity.lock().unwrap() = op.clamp(0.3, 1.0);
         }
@@ -215,6 +228,12 @@ impl OverlayState {
         }
         if let Some(spw) = s.get("show_player_winrates").and_then(|v| v.as_bool()) {
             *self.show_player_winrates.lock().unwrap() = spw;
+        }
+        if let Some(enabled) = s.get("show_ally_level").and_then(Value::as_bool) {
+            *self.show_ally_level.lock().unwrap() = enabled;
+        }
+        if let Some(enabled) = s.get("ally_card_details").and_then(Value::as_bool) {
+            *self.ally_card_details.lock().unwrap() = enabled;
         }
         if let Some(ot) = s.get("overlay_transitions").and_then(|v| v.as_str()) {
             *self.overlay_transitions.lock().unwrap() = ot.to_string();
@@ -285,6 +304,8 @@ impl OverlayState {
             "clickThrough": *self.click_through.lock().unwrap(),
             "hideOverlayMasteries": *self.hide_overlay_masteries.lock().unwrap(),
             "showMutatorDetails": *self.show_mutator_details.lock().unwrap(),
+            "showAllyLevel": *self.show_ally_level.lock().unwrap(),
+            "allyCardDetails": *self.ally_card_details.lock().unwrap(),
             "workHeightRatio": work_ratio,
             "overlayScaleAuto": scale_auto,
             "overlayScale": eff_scale,
@@ -846,6 +867,9 @@ fn handle_sidecar_event(
                 }
             }
         }
+        "ally_index_updated" => {
+            let _ = app.emit("stats:ally_index_updated", ());
+        }
         "player_winrates" => {
             let show_pw = *state.show_player_winrates.lock().unwrap();
             let force_hide = *state.force_hide_overlay.lock().unwrap();
@@ -971,6 +995,71 @@ fn list_monitors() -> Vec<overlay_win::MonitorDesc> {
     overlay_win::enumerate_monitors()
 }
 
+// Only called after opt-in, or to prepare an explicitly requested local preview.
+// The WebView cannot supply hardware, an endpoint, or an arbitrary sidecar method.
+fn provide_hardware(st: &OverlayState, sc: &sidecar::SidecarManager) -> Result<(), String> {
+    let index = st.monitor_index.lock().map(|i| *i).unwrap_or(1);
+    let hardware = sc.telemetry.hardware(index);
+    sc.call_timeout("telemetry_hardware", json!({ "hardware": hardware }), Duration::from_secs(5))?;
+    Ok(())
+}
+
+fn refresh_hardware(st: &Arc<OverlayState>, sc: &Arc<sidecar::SidecarManager>) {
+    if !st.device_opt_in.load(Ordering::Acquire) || sc.telemetry.first_frame.get().is_none() {
+        return;
+    }
+    let (st, sc) = (Arc::clone(st), Arc::clone(sc));
+    tauri::async_runtime::spawn_blocking(move || {
+        if !sc.is_closing() && st.device_opt_in.load(Ordering::Acquire) {
+            let _ = provide_hardware(&st, &sc);
+        }
+    });
+}
+
+#[tauri::command]
+async fn telemetry(
+    app: AppHandle,
+    state: tauri::State<'_, Arc<OverlayState>>,
+    sidecar_mgr: tauri::State<'_, Arc<sidecar::SidecarManager>>,
+    action: String,
+) -> Result<Value, String> {
+    let st = Arc::clone(state.inner());
+    let sc = Arc::clone(sidecar_mgr.inner());
+    match action.as_str() {
+        "prompt" | "shown" => {
+            if !sc.telemetry.prompt_enabled() {
+                return Ok(Value::Null);
+            }
+            let visible = sc.telemetry.startup_complete.load(Ordering::Acquire)
+                && app.get_webview_window("main").is_some_and(|w| {
+                    w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(true)
+                });
+            if visible && action == "shown" {
+                sc.telemetry.prompt_open.store(true, Ordering::Release);
+            }
+            return Ok(json!(visible));
+        }
+        "closed" => {
+            sc.telemetry.prompt_open.store(false, Ordering::Release);
+            return Ok(Value::Null);
+        }
+        "status" | "preview" | "forget" => {}
+        _ => return Err("Unknown upload action".into()),
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        if action == "preview" {
+            provide_hardware(&st, &sc)?;
+        }
+        let result = sc.call(&format!("telemetry_{action}"), json!({}))?;
+        if action == "forget" {
+            st.device_opt_in.store(false, Ordering::Release);
+        }
+        Ok(result)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 async fn sidecar_get_games(
     state: tauri::State<'_, Arc<OverlayState>>,
@@ -1009,6 +1098,16 @@ async fn sidecar_get_games(
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn sidecar_get_self_comparison(
+    sidecar_mgr: tauri::State<'_, Arc<sidecar::SidecarManager>>,
+) -> Result<Value, String> {
+    let sc = Arc::clone(sidecar_mgr.inner());
+    tauri::async_runtime::spawn_blocking(move || sc.call("get_self_comparison", json!({})))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -1153,8 +1252,16 @@ async fn sidecar_save_settings(
         if touches_hotkeys {
             validate_hotkey_patch(&st, &patch)?;
         }
+        let refresh_device = patch["telemetry_device"] == true || patch.get("monitor").is_some();
+        let answered = patch["telemetry_asked"] == true;
         let res = sc.call("save_settings", patch)?;
+        if answered {
+            sc.telemetry.prompt_open.store(false, Ordering::Release);
+        }
         st.apply_settings_json(&res);
+        if refresh_device {
+            refresh_hardware(&st, &sc);
+        }
 
         if touches_hotkeys {
             register_all_hotkeys(&app, &st, &sc);
@@ -1194,6 +1301,7 @@ async fn sidecar_reset_settings(
     tauri::async_runtime::spawn_blocking(move || {
         let res = sc.call("reset_settings", json!({}))?;
         st.apply_settings_json(&res);
+        refresh_hardware(&st, &sc);
         let statuses = register_all_hotkeys(&app, &st, &sc);
         if let Some(win) = app.get_webview_window("overlay") {
             let init_str = serde_json::to_string(&st.build_init_payload()).unwrap_or_default();
@@ -1686,12 +1794,23 @@ fn open_external_url(url: String) -> Result<(), String> {
     sidecar::open_url_external(&url)
 }
 
+fn dismiss_upload_prompt(app: &AppHandle, sc: &sidecar::SidecarManager) {
+    if sc.telemetry.prompt_open.swap(false, Ordering::AcqRel) {
+        let patch = json!({
+            "telemetry_asked": true, "telemetry_device": false, "telemetry_matches": false,
+        });
+        let _ = sc.call_timeout("save_settings", patch, Duration::from_secs(3));
+        let _ = app.emit("telemetry:declined", ());
+    }
+}
+
 // Window close, tray and page commands can run on the WebView's event thread.
 // Keep that thread responsive while Python flushes outstanding replay batches.
 fn request_app_exit(app: &AppHandle, manager: &Arc<sidecar::SidecarManager>) {
     let app = app.clone();
     let manager = Arc::clone(manager);
     tauri::async_runtime::spawn_blocking(move || {
+        dismiss_upload_prompt(&app, &manager);
         if manager.shutdown() {
             app.exit(0);
         }
@@ -1709,11 +1828,16 @@ fn quit_app(
 #[tauri::command]
 fn mark_first_frame(
     state: tauri::State<'_, Arc<OverlayState>>,
+    sidecar_mgr: tauri::State<'_, Arc<sidecar::SidecarManager>>,
     games_count: usize,
     dom_ms: f64,
     first_frame_ms: f64,
 ) {
-    let _ = state;
+    // By this point the WebView has loaded the settings and the first games snapshot.
+    if first_frame_ms.is_finite() && first_frame_ms >= 0.0 {
+        let _ = sidecar_mgr.telemetry.first_frame.set(first_frame_ms.round() as u64);
+        refresh_hardware(state.inner(), sidecar_mgr.inner());
+    }
     sidecar::append_startup_log(&format!(
         "ui.first_frame games={} dom_ms={:.1} first_frame_ms={:.1}",
         games_count, dom_ms, first_frame_ms
@@ -1931,7 +2055,7 @@ fn setup_tray(app: &AppHandle, state: Arc<OverlayState>, sidecar_mgr: Arc<sideca
 
     let mut tray_builder = TrayIconBuilder::with_id("cxl_coop_tray")
         .menu(&menu)
-        .tooltip("CXL Coop Analyzer · 2026.12.19.3");
+        .tooltip("CXL Coop Analyzer · 2026.12.20");
     if let Some(icon) = app.default_window_icon() {
         tray_builder = tray_builder.icon(icon.clone());
     }
@@ -2521,6 +2645,7 @@ fn spawn_qa_rpc_loop(
                     };
                     let _ = writeln!(stdout, "{}", serde_json::to_string(&resp).unwrap());
                     let _ = stdout.flush();
+                    dismiss_upload_prompt(&app, &sidecar_mgr);
                     if sidecar_mgr.shutdown() {
                         app.exit(0);
                     }
@@ -2542,15 +2667,18 @@ fn spawn_qa_rpc_loop(
     });
 }
 
-pub fn run() {
+pub fn run(webview2: Option<String>) {
     let args: Vec<String> = std::env::args().collect();
     let gate_c_rpc = args.iter().any(|a| a == "--gate-c-rpc");
     let qa_rpc = args.iter().any(|a| a == "--qa-rpc");
     let bench_mode = args.iter().any(|a| a == "--bench") || qa_rpc;
     let direct_exit = args.iter().any(|a| a == "--direct-exit") || bench_mode;
 
+    let isolated_test = std::env::var("CXL_ISOLATED_TEST").ok().as_deref() == Some("1");
     let state = Arc::new(OverlayState::new());
-    let sidecar_mgr = Arc::new(sidecar::SidecarManager::new());
+    let sidecar_mgr = Arc::new(sidecar::SidecarManager::new(
+        gate_c_rpc || bench_mode || isolated_test, webview2,
+    ));
 
     let state_setup = Arc::clone(&state);
     let sidecar_setup = Arc::clone(&sidecar_mgr);
@@ -2564,8 +2692,10 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             app_info,
             list_monitors,
+            telemetry,
             sidecar_get_games,
             sidecar_get_statistics,
+            sidecar_get_self_comparison,
             sidecar_get_weeklies,
             sidecar_get_players,
             sidecar_save_player_note,
@@ -2615,7 +2745,6 @@ pub fn run() {
             proto_report_click,
         ]);
 
-    let isolated_test = std::env::var("CXL_ISOLATED_TEST").ok().as_deref() == Some("1");
     if !gate_c_rpc && !bench_mode && !isolated_test {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(win) = app.get_webview_window("main") {
@@ -2635,6 +2764,10 @@ pub fn run() {
                     let _ = window.hide();
                     if !to_tray {
                         request_app_exit(window.app_handle(), &sidecar_win);
+                    } else if sidecar_win.telemetry.prompt_open.load(Ordering::Acquire) {
+                        let app = window.app_handle().clone();
+                        let sc = Arc::clone(&sidecar_win);
+                        tauri::async_runtime::spawn_blocking(move || dismiss_upload_prompt(&app, &sc));
                     }
                 }
             }
@@ -2715,6 +2848,7 @@ pub fn run() {
                             let _ = w.minimize();
                         }
                     }
+                    sc_warm.telemetry.startup_complete.store(true, Ordering::Release);
                 });
                 // Overlay WebView2 is created lazily on first show/hotkey to minimize idle RAM and cold-start time.
                 spawn_overlay_switch_worker(app.handle().clone(), Arc::clone(&state_setup), Arc::clone(&sidecar_setup));

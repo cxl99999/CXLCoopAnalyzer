@@ -276,7 +276,7 @@ body.wv2-interactive { --ally-top: calc(2vh + var(--small) * 1.5 + 20px); }
     top: var(--ally-top);
     right: var(--edge);
     width: max-content;
-    max-width: min(35em, calc(100vw - 2 * var(--edge)));
+    max-width: min(46em, calc(100vw - 2 * var(--edge)));
     max-height: calc(var(--work-h-vh, 96vh) - var(--ally-top) - var(--edge));
     overflow: hidden;
     overflow-wrap: anywhere;
@@ -312,13 +312,24 @@ body.ally-visible.replay-visible #game-replay-surface #stats {
 /* The row clips the separator before the first item on each wrapped line. */
 #playerstats span + span::before { position: absolute; left: -.7em; content: "·"; color: var(--secondary); }
 #playerstats .ally-title { font-size: 1.08em; font-weight: 600; }
+#playerstats .ally-level { color: #cbe6fa; font-size: .95em; font-weight: 600; }
+#playerstats .ally-scale::after {
+    content: "";
+    display: inline-block;
+    width: 2.6em;
+    height: .6em;
+    margin-left: .4em;
+    background: linear-gradient(to right, currentColor var(--level-fill), #cbe6fa40 var(--level-fill));
+    mask: repeating-linear-gradient(to right, #000 0 16%, transparent 16% 20%);
+}
+#playerstats .ally-disclaimer { color: #c0c6ce; font-size: max(12px, .86em); }
+#playerstats .ally-comparison { font-size: .95em; margin-top: .25em; }
 #playerstats .ally-history, #playerstats .ally-caption { color: #c0c6ce; font-size: .93em; }
 #playerstats .ally-metrics, #playerstats .ally-note {
     margin-top: .35em;
     border-top: 1px solid rgba(255,255,255,.15);
     padding-top: .35em;
 }
-#playerstats .ally-exit { color: #ffad93; font-weight: 600; }
 #playerstats .ally-note span {
     display: -webkit-box;
     -webkit-box-orient: vertical;

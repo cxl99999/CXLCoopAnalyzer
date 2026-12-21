@@ -15,12 +15,13 @@ function pad3(n) {
 
 export class PlayersController {
   constructor(ctx) {
-    this.ctx = ctx; // { invoke, i18n, showToast, isMasked, onCountsChanged }
+    this.ctx = ctx;
+    this.savingOwnHandles = false;
     this.players = [];
     this.total = 0;
     this.notesCount = 0;
     this.pendingNotes = new Map();
-    this.notesRevision = 0;
+    this.revision = 0;
     this.loaded = false;
     this.loading = false;
     this.search = "";
@@ -76,9 +77,9 @@ export class PlayersController {
       // A save may finish while an older player snapshot is on its way.
       let revision, res;
       do {
-        revision = this.notesRevision;
+        revision = this.revision;
         res = await this.ctx.invoke("sidecar_get_players");
-      } while (revision !== this.notesRevision);
+      } while (revision !== this.revision);
       this.players = Array.isArray(res.players) ? res.players : [];
       for (const p of this.players) {
         const edit = this.pendingNotes.get(p.name);
@@ -228,7 +229,7 @@ export class PlayersController {
           return;
         }
         edit.saved = note;
-        this.notesRevision++;
+        this.revision++;
         this.notesCount = Number(res.notes_count || 0);
         this._updateMeta();
       }
@@ -239,6 +240,25 @@ export class PlayersController {
       }
     } finally {
       this.pendingNotes.delete(playerName);
+    }
+  }
+
+  async _toggleOwn(player) {
+    if (this.savingOwnHandles) return;
+    const own = new Set(this.ctx.getSettings().own_handles || []);
+    for (const { handle } of player.handles) {
+      if (!handle) continue;
+      if (player.marked_own) own.delete(handle);
+      else own.add(handle);
+    }
+    this.savingOwnHandles = true;
+    try {
+      const saved = await this.ctx.saveSettingsPatch({ own_handles: [...own] });
+      if (!saved) return;
+      this.revision++;
+      await this.ctx.onOwnHandlesChanged();
+    } finally {
+      this.savingOwnHandles = false;
     }
   }
 
@@ -323,6 +343,16 @@ export class PlayersController {
         </tr>`);
 
       if (isExp && Array.isArray(p.handles)) {
+        if (p.handles.some(h => h.handle)) {
+          const action = i18n.tr(p.marked_own ? "Unmark" : "Mark as my account");
+          trChunks.push(`
+            <tr class="pl-sub-row">
+              <td colspan="9">
+                <button type="button" class="btn compact-btn" data-own-player="${esc(p.name)}" ${this.ctx.canMarkOwn() ? "" : "disabled"}>${esc(action)}</button>
+                ${p.handles.length > 1 ? esc(i18n.tr("Applies to all accounts listed below.")) : ""}
+              </td>
+            </tr>`);
+        }
         p.handles.forEach((h, hIdx) => {
           const hLabel = this._displayHandle(h, p.index, hIdx + 1);
           const hAgo = h.last_ago ? i18n.formatAgo(h.last_ago) : "";
@@ -378,6 +408,19 @@ export class PlayersController {
           this.expanded.add(pname);
         }
         this.render();
+      });
+    });
+
+    host.querySelectorAll("button[data-own-player]").forEach((button) => {
+      button.addEventListener("click", async () => {
+        const player = this.players.find(p => p.name === button.dataset.ownPlayer);
+        if (!player) return;
+        button.disabled = true;
+        try {
+          await this._toggleOwn(player);
+        } finally {
+          button.disabled = false;
+        }
       });
     });
 
