@@ -279,9 +279,10 @@ html, body {
   color: var(--link);
 }
 
-/* Reserve space for the optional fifth line at the minimum window height. */
-#sidebar:has(#footer-update) .nav-btn {
-  max-height: 7.5vh;
+/* At the minimum window height and the largest font, seven navigation rows, the language and
+   font controls and a five-line footer (with the update notice) must all fit without scrolling. */
+#sidebar .nav-btn {
+  max-height: 7.2vh;
 }
 
 #sidebar-footer:has(#footer-update) {
@@ -2626,3 +2627,117 @@ body.light-theme .date-input {
 ::-webkit-scrollbar-track {
   background: transparent;
 }
+
+/* Feedback page */
+#feedback-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.feedback-intro {
+  margin: 0;
+  color: var(--sub);
+  font-size: calc(13px * var(--scale));
+  line-height: 1.5;
+}
+
+.feedback-field {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.feedback-label {
+  color: var(--ink);
+  font-size: calc(13px * var(--scale));
+  font-weight: 600;
+}
+
+#feedback-form .check-label {
+  color: var(--ink);
+  font-size: calc(13px * var(--scale));
+}
+
+#feedback-form input[type="radio"] {
+  accent-color: var(--focus);
+  width: 14px;
+  height: 14px;
+  margin: 0;
+}
+
+#feedback-category,
+#feedback-contact,
+#feedback-message {
+  width: 100%;
+  max-width: 34em;
+  box-sizing: border-box;
+  background: var(--bg);
+  color: var(--ink);
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  font: inherit;
+  font-size: calc(13px * var(--scale));
+  outline: none;
+}
+
+#feedback-category,
+#feedback-contact {
+  height: calc(30px * var(--scale));
+  padding: 0 8px;
+}
+
+#feedback-message {
+  max-width: none;
+  min-height: 9em;
+  padding: 8px 10px;
+  line-height: 1.5;
+  resize: vertical;
+  user-select: text;
+}
+
+#feedback-form :is(select, input[type="text"], textarea):focus-visible {
+  border-color: var(--focus);
+}
+
+#feedback-form ::placeholder {
+  color: var(--muted);
+}
+
+#feedback-count {
+  align-self: flex-end;
+}
+
+#feedback-device-details summary {
+  cursor: pointer;
+  color: var(--link);
+  font-size: calc(12px * var(--scale));
+}
+
+#feedback-device-preview {
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  max-height: 16em;
+  overflow: auto;
+  user-select: text;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: calc(12px * var(--scale))/1.5 Consolas, monospace;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+#feedback-form .field-hint {
+  margin: 0;
+  line-height: 1.5;
+}
+
+#feedback-status {
+  color: var(--sub);
+  font-size: calc(12.5px * var(--scale));
+}
+
+#feedback-status[data-state="ok"] { color: var(--success); }
+#feedback-status[data-state="error"] { color: var(--bad); }

@@ -43,6 +43,7 @@ from hidden_features import (
     TwitchBotManager,
     upload_to_aom,
 )
+import feedback
 import telemetry
 import update_check
 
@@ -135,6 +136,7 @@ def _own_handles(values):
 
 
 SAFE_SETTINGS_KEYS = {
+    *feedback.DEFAULTS,
     *update_check.DEFAULTS,
     *telemetry.DEFAULTS,
     "account_folder",
@@ -195,6 +197,7 @@ SAFE_SETTINGS_KEYS = {
 
 # v35 Round 31 defaults: Ctrl+\ for Show/Hide, all other hotkeys unset; P1 #00BB00, P2 #FFFF00.
 DEFAULT_SETTINGS = {
+    **feedback.DEFAULTS,
     **update_check.DEFAULTS,
     **telemetry.DEFAULTS,
     "account_folder": None,
@@ -313,7 +316,7 @@ def bootstrap_data_dir(data_dir: Path, allow_import: bool = True) -> dict:
                         raise RuntimeError(f"Backup SHA-256 verification failed for {rel}")
                     total_bytes += src.stat().st_size
                 info = {
-                    "version": "2026.12.22",
+                    "version": "2026.12.22.2",
                     "backed_up": True,
                     "backup_dir": str(bk_dir),
                     "timestamp": ts,
@@ -325,7 +328,7 @@ def bootstrap_data_dir(data_dir: Path, allow_import: bool = True) -> dict:
             else:
                 data_dir.mkdir(parents=True, exist_ok=True)
                 info = {
-                    "version": "2026.12.22",
+                    "version": "2026.12.22.2",
                     "backed_up": False,
                     "reason": "fresh_install",
                     "timestamp": time.strftime("%Y%m%d_%H%M%S", time.localtime()),
@@ -337,7 +340,7 @@ def bootstrap_data_dir(data_dir: Path, allow_import: bool = True) -> dict:
         else:
             data_dir.mkdir(parents=True, exist_ok=True)
             info = {
-                "version": "2026.12.22",
+                "version": "2026.12.22.2",
                 "backed_up": False,
                 "reason": "fresh_install",
                 "timestamp": time.strftime("%Y%m%d_%H%M%S", time.localtime()),
@@ -1278,6 +1281,7 @@ class SidecarEngine:
         self.backfill = BackfillCoordinator(self)
         self.upload = telemetry.Outbox(self)
         self.updates = update_check.Checker(self, send_json)
+        self.feedback = feedback.Sender(self, send_json)
 
     def _append_log(self, line: str) -> None:
         if not getattr(self, "settings", {}).get("enable_logging", True):
@@ -1441,6 +1445,8 @@ class SidecarEngine:
                     continue  # Only the checker writes its success cache.
                 if k in telemetry.DEFAULTS:
                     continue  # Only typed consent changes can affect upload settings.
+                if k in feedback.DEFAULTS:
+                    continue  # Generated on the first feedback; never set from the UI.
                 if k in SAFE_SETTINGS_KEYS:
                     if k == "account_folder" and v != self.settings.get("account_folder"):
                         account_changed = True
@@ -1506,6 +1512,7 @@ class SidecarEngine:
                 cfg[key] = self.settings.get(key, DEFAULT_SETTINGS[key])
             cfg.update({k: self.settings[k] for k in telemetry.DEFAULTS if k in self.settings})
             cfg.update({k: self.settings[k] for k in update_check.DEFAULTS if k in self.settings})
+            cfg.update({k: self.settings[k] for k in feedback.DEFAULTS if k in self.settings})
             previous = self.settings
             self.settings = cfg
             try:
@@ -2957,6 +2964,12 @@ class SidecarEngine:
         if method == "update_check":
             self.updates.start(params.get("manual") is True)
             return {"ok": True}
+        if method == "feedback_status":
+            return self.feedback.status()
+        if method == "feedback_preview":
+            return self.feedback.preview(params.get("hardware"))
+        if method == "feedback_send":
+            return self.feedback.start(params.get("form"), params.get("hardware"))
         if method == "telemetry_hardware":
             with self.lock:
                 self.upload.hardware = params.get("hardware") or {}
@@ -3078,6 +3091,7 @@ def main():
             req_id = req.get("id")
             if req.get("method") == "shutdown":
                 engine.updates.stopped.set()
+                engine.feedback.stop()
                 engine.upload.stop()
                 engine.backfill.stop()
                 engine.monitor.stop()
@@ -3094,6 +3108,7 @@ def main():
                 "traceback": traceback.format_exc(),
             })
     engine.updates.stopped.set()
+    engine.feedback.stop()
     engine.upload.stop()
     engine.backfill.stop()
     engine.monitor.stop()

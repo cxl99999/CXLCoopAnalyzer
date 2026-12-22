@@ -202,6 +202,43 @@ export const UI_ZH = {
   "Check for new versions at startup": "启动时检查新版本",
   "Update check hint": "只向 GitHub 查询最新版本号，不发送任何个人或设备信息。发现新版本时在左下角提示，不会自动下载。",
   "Check now": "立即检查",
+
+  // Feedback page
+  "Feedback": "反馈",
+  "Feedback intro": "哪里好用、哪里有问题、想要什么功能，都可以在这里告诉作者。内容直接发给作者。",
+  "Type": "类型",
+  "Something is wrong": "遇到问题",
+  "Suggestion": "功能建议",
+  "Other feedback": "其他",
+  "Area": "功能分类",
+  "Choose an area": "请选择功能分类",
+  "Post-game overlay": "结算叠加层",
+  "Ally card and relative level": "队友卡片与相对水平",
+  "Brutal+ mutators": "残酷+ 因子",
+  "Game list and search": "对局列表与搜索",
+  "Players and notes": "玩家与备注",
+  "Replay import and background analysis": "录像导入与后台补全",
+  "Settings, language and appearance": "设置、语言与外观",
+  "Install, upgrade and startup": "安装、升级与启动",
+  "Performance and stability": "性能与稳定性",
+  "Data upload and privacy": "数据上传与隐私",
+  "Something else": "其他方面",
+  "Your feedback": "反馈内容",
+  "Feedback message placeholder": "发生了什么，或者你希望有什么功能？如果是问题，请写下你做了什么、本来预期是什么。",
+  "Contact (optional)": "联系方式（选填）",
+  "Feedback contact placeholder": "邮箱、QQ 或其他方便作者回复的方式",
+  "Attach device details": "附带设备信息",
+  "Feedback device hint": "Windows 版本、WebView2 版本、屏幕分辨率和缩放、电脑型号、处理器、显卡和内存大小，方便作者复现问题。",
+  "See what is attached": "查看附带的内容",
+  "Feedback privacy": "只有点「发送」时才会发到作者的服务器（api.cxlcoop.com），同时带上程序版本、界面语言和一个只用来限制重复提交的随机编号。不附带录像、日志、玩家名和账号 ID。请不要填写密码。",
+  "Send feedback": "发送",
+  "Sending…": "正在发送…",
+  "Sent. Thank you!": "已发送，谢谢！",
+  "Could not send. Check your connection and try again. Your text is still here.": "发送失败，请检查网络后重试。已填写的内容还在。",
+  "Saved. It will be sent to the author automatically. Thank you!": "已保存，稍后会自动发给作者。谢谢！",
+  "Too many messages are still waiting to be sent. Please write again once they have gone out.": "等待发送的反馈已经比较多了，请等它们发出去之后再写。",
+  "Messages waiting to be sent: {n}. The app sends them automatically.": "有 {n} 条反馈等待发送，程序会自动发出。",
+  "The server did not accept this message. Please try again later.": "服务器没有接受这条反馈，请稍后再试。",
   "Could not check. Try again later.": "检查失败，请稍后再试",
   "You have the latest version ({version})": "已是最新版本（{version}）",
   "Version {version} is available": "有新版本 {version}",
@@ -390,6 +427,12 @@ export class I18n {
   tr(key) {
     if (this.lang === "zh") return UI_ZH[key] || key;
     if (key === "Update check hint") return "Only asks GitHub for the latest version number. No personal or device information is sent. A new version is shown at the lower left; nothing is downloaded automatically.";
+    if (key === "Feedback intro") return "Tell the author what works, what does not, and what you would like to see. Your message goes straight to the author.";
+    if (key === "Feedback message placeholder") return "What happened, or what would you like? For a problem, say what you did and what you expected.";
+    if (key === "Feedback contact placeholder") return "Email, QQ or any way the author can reply";
+    if (key === "Feedback device hint") return "Windows version, WebView2 version, screen resolution and scaling, computer model, processor, graphics card and memory size. This helps the author reproduce problems.";
+    if (key === "Feedback privacy") return "Sent to the author's server (api.cxlcoop.com) only when you press Send, along with the app version, the interface language and a random number used only to limit repeat submissions. Replay files, logs, player names and account IDs are not attached. Please do not include passwords.";
+    if (key === "Send feedback") return "Send";
     if (key === "Upload invitation") return "Choose what to share with the author. You can turn either option off at any time in Settings → General.";
     if (key === "Device upload details") return "Your OS version, screen resolution, computer model, app settings and StarCraft II account IDs and names, including past names. These help the author plan support for different devices.";
     if (key === "Match upload details") return "Maps, results, difficulty and both players’ account IDs, names, commanders and stats from past and new matches. These help build a searchable co-op database. Replay files and chat stay on your PC.";

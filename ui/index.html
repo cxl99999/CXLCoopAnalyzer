@@ -60,6 +60,10 @@
           <span class="nav-dot"></span>
           <span class="nav-label" data-tr="Settings">Settings</span>
         </button>
+        <button class="nav-btn" data-page="feedback">
+          <span class="nav-dot"></span>
+          <span class="nav-label" data-tr="Feedback">Feedback</span>
+        </button>
       </nav>
 
       <div class="side-controls">
@@ -75,7 +79,7 @@
       </div>
 
       <footer id="sidebar-footer">
-        <div id="footer-version" class="num">Version 2026.12.22</div>
+        <div id="footer-version" class="num">Version 2026.12.22.2</div>
         <a id="footer-homepage" data-url="https://cxlcoop.com">cxlcoop.com</a>
         <a id="footer-support" data-url="https://cxlcoop.com/#support" data-tr="Support me">Support me</a>
         <a id="footer-upstream" data-url="https://github.com/FluffyMaguro/SC2_Coop_Overlay" data-tr="Forked from Maguro's SCO">Forked from Maguro's SCO</a>
@@ -470,6 +474,83 @@
                 <button id="links-btn-debug" class="btn primary" data-tr="Debug window">诊断日志</button>
               </div>
             </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- FEEDBACK PAGE -->
+      <section id="page-feedback" class="page">
+        <div class="toolbar">
+          <h1 class="page-heading" data-tr="Feedback">Feedback</h1>
+        </div>
+        <div class="scroll-body">
+          <div class="links-page-wrap">
+            <form id="feedback-form" class="links-card" novalidate>
+              <p class="feedback-intro" data-tr="Feedback intro"></p>
+              <div class="feedback-field">
+                <span class="feedback-label" id="feedback-kind-label" data-tr="Type">Type</span>
+                <div class="field-row" role="radiogroup" aria-labelledby="feedback-kind-label">
+                  <label class="check-label">
+                    <input type="radio" name="feedback-kind" value="bug" />
+                    <span data-tr="Something is wrong">Something is wrong</span>
+                  </label>
+                  <label class="check-label">
+                    <input type="radio" name="feedback-kind" value="idea" />
+                    <span data-tr="Suggestion">Suggestion</span>
+                  </label>
+                  <label class="check-label">
+                    <input type="radio" name="feedback-kind" value="other" />
+                    <span data-tr="Other feedback">Other feedback</span>
+                  </label>
+                </div>
+              </div>
+              <div class="feedback-field">
+                <label class="feedback-label" for="feedback-category" data-tr="Area">Area</label>
+                <select id="feedback-category" class="compact-select">
+                  <option value="" data-tr="Choose an area">Choose an area</option>
+                  <option value="overlay" data-tr="Post-game overlay">Post-game overlay</option>
+                  <option value="ally_card" data-tr="Ally card and relative level">Ally card and relative level</option>
+                  <option value="brutal_plus" data-tr="Brutal+ mutators">Brutal+ mutators</option>
+                  <option value="games" data-tr="Game list and search">Game list and search</option>
+                  <option value="statistics" data-tr="Statistics">Statistics</option>
+                  <option value="weeklies" data-tr="Weeklies">Weeklies</option>
+                  <option value="players" data-tr="Players and notes">Players and notes</option>
+                  <option value="replays" data-tr="Replay import and background analysis">Replay import and background analysis</option>
+                  <option value="hotkeys" data-tr="Hotkeys">Hotkeys</option>
+                  <option value="settings" data-tr="Settings, language and appearance">Settings, language and appearance</option>
+                  <option value="install" data-tr="Install, upgrade and startup">Install, upgrade and startup</option>
+                  <option value="performance" data-tr="Performance and stability">Performance and stability</option>
+                  <option value="upload" data-tr="Data upload and privacy">Data upload and privacy</option>
+                  <option value="other" data-tr="Something else">Something else</option>
+                </select>
+              </div>
+              <div class="feedback-field">
+                <label class="feedback-label" for="feedback-message" data-tr="Your feedback">Your feedback</label>
+                <textarea id="feedback-message" rows="8" maxlength="2000"></textarea>
+                <small id="feedback-count" class="field-hint num">0 / 2000</small>
+              </div>
+              <div class="feedback-field">
+                <label class="feedback-label" for="feedback-contact" data-tr="Contact (optional)">Contact (optional)</label>
+                <input id="feedback-contact" type="text" maxlength="200" autocomplete="off" />
+              </div>
+              <div class="feedback-field">
+                <label class="check-label">
+                  <input id="feedback-device" type="checkbox" checked aria-describedby="feedback-device-hint" />
+                  <span data-tr="Attach device details">Attach device details</span>
+                </label>
+                <small id="feedback-device-hint" class="field-hint" data-tr="Feedback device hint"></small>
+                <details id="feedback-device-details">
+                  <summary data-tr="See what is attached">See what is attached</summary>
+                  <pre id="feedback-device-preview" class="upload-preview"></pre>
+                </details>
+              </div>
+              <p class="field-hint" data-tr="Feedback privacy"></p>
+              <div class="field-row">
+                <button id="feedback-send" class="btn primary" type="submit" disabled data-tr="Send feedback">Send</button>
+                <span id="feedback-status" role="status"></span>
+              </div>
+              <small id="feedback-pending" class="field-hint" hidden></small>
+            </form>
           </div>
         </div>
       </section>

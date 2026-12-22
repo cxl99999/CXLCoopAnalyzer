@@ -4,7 +4,7 @@
 
 StarCraft II Co-op Missions replay analyzer and in-game post-match overlay. Forked from Maguro's SCO v2.48 (GPL-3.0); the Brutal+ seed reconstruction algorithm is provided by bbx.
 
-Current version: **2026.12.22**
+Current version: **2026.12.22.2**
 
 ## What changed from the original SCO?
 
@@ -93,6 +93,7 @@ When a game starts, the original shows games played together, win rate, kill sha
 ### Also new
 
 - Optional [data upload](#data-upload), off by default, towards a searchable co-op history.
+- A [Feedback](#feedback) page that sends your message straight to the author.
 
 ### Not carried over
 
@@ -136,11 +137,21 @@ Under **Statistics → My performance**, compare your kill share and effective A
 
 By default, the app checks for a new version at startup and reuses a successful result for 24 hours. It asks GitHub only for the latest release number and sends no personal or device information, though GitHub can see your IP address just as it can when you visit a web page. Turn off **Check for new versions at startup** in **Settings → General**, or use **Check now** at any time. A link at the lower left opens the release page in your browser, and nothing downloads automatically.
 
+## Feedback
+
+The **Feedback** page in the sidebar sends a message to the author. Pick a type and the area it is about, write your message, and optionally leave a way to reply.
+
+Nothing is sent until you press **Send**. Each message goes to `https://api.cxlcoop.com` with the app version, the interface language and a random number used only to limit repeat submissions. This number is not the upload installation ID. With **Attach device details** ticked, the message also carries your Windows and WebView2 versions, screen resolution and scaling, computer model, processor, graphics card and memory size. Open **See what is attached** to read them first. Replay files, logs, player names and account IDs are never attached. The service records a country or region code and does not store your IP address.
+
+If the service cannot take a message right away, for example when you are offline, the app keeps it in `feedback_outbox.json` in its data folder and sends it later by itself. It holds up to 20 messages, each for at most 14 days.
+
+Feedback works whether or not data upload is on. The service accepts up to 10 messages a day from one copy of the app; anything beyond that waits in the outbox. Because a message is not linked to an installation, **Stop uploading and delete my data** does not remove it. To have one removed, write to the author through the same page and quote it.
+
 ## Data upload
 
 **Both options are off by default.** On first launch, including after upgrading from a version without these options, the app asks once. You can choose either, both or neither. Closing the prompt or pressing Esc leaves both off. You can use the analyzer without sharing data.
 
-The [update check](#update-check) runs independently of these choices.
+The [update check](#update-check) runs independently of these choices. So does [feedback](#feedback), which is sent only when you press Send.
 
 ### Device and usage statistics
 
@@ -177,6 +188,10 @@ You can manage uploads under **Settings → General → Data upload**.
 - Choose **Stop uploading and delete my data** and confirm. Both uploads stop immediately. If the service is unavailable, the app retries the deletion later. Once complete, the app clears the installation ID and key. Matches and accounts that other uploads still reference may remain.
 
 ## Changelog
+
+### 2026.12.22.2
+
+- New **Feedback** page. Choose a type and an area, write a message and send it straight to the author. Device details are optional and shown before sending. Messages that cannot be delivered right away are kept and sent later automatically.
 
 ### 2026.12.22
 
@@ -247,7 +262,7 @@ The lower left now shows a link when a newer release is available. You can check
 
 ## License & Credits
 
-- Licensed under the **GNU General Public License v3.0** (see `LICENSE`). Complete corresponding source code: https://github.com/cxl99999/CXLCoopAnalyzer (tag `v2026.12.22` for this release).
+- Licensed under the **GNU General Public License v3.0** (see `LICENSE`). Complete corresponding source code: https://github.com/cxl99999/CXLCoopAnalyzer (tag `v2026.12.22.2` for this release).
 - Forked from **Maguro's StarCraft II Coop Overlay (SCO) v2.48**: https://github.com/FluffyMaguro/SC2_Coop_Overlay
 - Brutal+ replay seed reconstruction algorithm provided by **bbx**.
 - Full third-party notices in `THIRD_PARTY_NOTICES.txt`.

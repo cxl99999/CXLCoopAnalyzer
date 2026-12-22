@@ -803,6 +803,12 @@ fn handle_sidecar_event(
         "update_result" => {
             let _ = app.emit_to("main", "updates:result", ev);
         }
+        "feedback_result" => {
+            let _ = app.emit_to("main", "feedback:result", ev);
+        }
+        "feedback_outbox" => {
+            let _ = app.emit_to("main", "feedback:outbox", ev);
+        }
         "new_replay" => {
             let replay_row = ev.get("replay").cloned().unwrap_or(Value::Null);
             let counts = ev.get("counts").cloned().unwrap_or(Value::Null);
@@ -1110,6 +1116,44 @@ async fn sidecar_update_check(
     tauri::async_runtime::spawn_blocking(move || sc.call("update_check", json!({"manual": manual})))
         .await
         .map_err(|e| e.to_string())?
+}
+
+// The WebView supplies only the form the user filled in. Device details come from the host and
+// are read only for an explicit preview, or for a send where the user left "attach" ticked.
+#[tauri::command]
+async fn feedback(
+    state: tauri::State<'_, Arc<OverlayState>>,
+    sidecar_mgr: tauri::State<'_, Arc<sidecar::SidecarManager>>,
+    action: String,
+    form: Option<Value>,
+) -> Result<Value, String> {
+    let st = Arc::clone(state.inner());
+    let sc = Arc::clone(sidecar_mgr.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        let hardware = |wanted: bool| {
+            if !wanted {
+                return Value::Null;
+            }
+            let index = st.monitor_index.lock().map(|i| *i).unwrap_or(1);
+            sc.telemetry.hardware(index)
+        };
+        match action.as_str() {
+            "status" => sc.call_timeout("feedback_status", json!({}), Duration::from_secs(10)),
+            "preview" => sc.call("feedback_preview", json!({ "hardware": hardware(true) })),
+            "send" => {
+                let form = form.unwrap_or(Value::Null);
+                let wanted = form["include_device"] == true;
+                sc.call_timeout(
+                    "feedback_send",
+                    json!({ "form": form, "hardware": hardware(wanted) }),
+                    Duration::from_secs(10),
+                )
+            }
+            _ => Err("Unknown feedback action".into()),
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -2088,7 +2132,7 @@ fn setup_tray(app: &AppHandle, state: Arc<OverlayState>, sidecar_mgr: Arc<sideca
 
     let mut tray_builder = TrayIconBuilder::with_id("cxl_coop_tray")
         .menu(&menu)
-        .tooltip("CXL Coop Analyzer · 2026.12.22");
+        .tooltip("CXL Coop Analyzer · 2026.12.22.2");
     if let Some(icon) = app.default_window_icon() {
         tray_builder = tray_builder.icon(icon.clone());
     }
@@ -2737,6 +2781,7 @@ pub fn run(webview2: Option<String>) {
             sidecar_get_statistics,
             sidecar_get_self_comparison,
             sidecar_update_check,
+            feedback,
             sidecar_get_weeklies,
             sidecar_get_players,
             sidecar_save_player_note,

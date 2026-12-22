@@ -6,11 +6,12 @@ import { SettingsController } from "./settings.js";
 import { LinksController } from "./links.js";
 import { TelemetryController } from "./telemetry.js";
 import { UpdateController } from "./update.js";
+import { FeedbackController } from "./feedback.js";
 
 const invoke = window.__TAURI__.core.invoke;
 const listen = window.__TAURI__.event.listen;
 
-const VERSION = "2026.12.22";
+const VERSION = "2026.12.22.2";
 const FONT_STEPS = [85, 90, 100, 110, 125, 140, 150];
 const DIFFICULTY_OPTS = [
   "Any difficulty",
@@ -40,6 +41,7 @@ let settingsCtrl = null;
 let linksCtrl = null;
 let telemetryCtrl = null;
 let updateCtrl = null;
+let feedbackCtrl = null;
 
 const state = {
   games: [],
@@ -239,6 +241,7 @@ function translateStaticUI() {
   document.getElementById("lang-zh").classList.toggle("active", i18n.lang === "zh");
   document.getElementById("footer-version").textContent = `${i18n.tr("Version")} ${VERSION}`;
   updateCtrl?.render();
+  feedbackCtrl?.render();
   populateDifficultyDropdown();
   updateOverlayActionButtons();
   if (lastBackfillState) updateBackfillBar(lastBackfillState);
@@ -1261,6 +1264,7 @@ async function bootstrap() {
   // A choice made while the initial settings request was in flight wins.
   state.settings = chosenLanguage ? { ...cfg, language: chosenLanguage, language_chosen: true } : cfg;
   updateCtrl = new UpdateController({ invoke, listen, i18n, saveSettingsPatch, version: VERSION }, cfg.update_check !== false);
+  feedbackCtrl = new FeedbackController({ invoke, listen, i18n });
   i18n.setLang(state.settings.language);
   applyTheme(cfg.dark_theme !== false);
   applyFontScale(cfg.ui_font_percent || 100, false);
@@ -1298,6 +1302,7 @@ async function bootstrap() {
     }).catch(() => {});
     Promise.resolve(languageReady).then(() => telemetryCtrl.start());
     updateCtrl.start();
+    feedbackCtrl.start();
   });
 }
 

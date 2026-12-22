@@ -7,7 +7,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 pub const TAKEOVER_MARKER_NAME: &str = ".cxl_v2_takeover.json";
-pub const APP_VERSION_DISPLAY: &str = "2026.12.22";
+pub const APP_VERSION_DISPLAY: &str = "2026.12.22.2";
 pub const WEBVIEW2_DOWNLOAD_URL: &str = "https://developer.microsoft.com/microsoft-edge/webview2/";
 
 // ---------------------------------------------------------------------------
