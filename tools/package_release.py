@@ -316,9 +316,9 @@ def scan_privacy(release_dir: Path, forbidden_terms: list[str]) -> dict:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--build-dir", type=Path, required=True)
-    ap.add_argument("--out-dir", type=Path, required=True, help="Release folder, e.g. .../release_2026.12.22.3")
+    ap.add_argument("--out-dir", type=Path, required=True, help="Release folder, e.g. .../release_2026.12.22.4")
     ap.add_argument("--zip-path", type=Path, default=None, help="Release zip path (defaults to <out-dir>.zip)")
-    ap.add_argument("--version", default="2026.12.22.3")
+    ap.add_argument("--version", default="2026.12.22.4")
     ap.add_argument("--ref-seed", type=Path, default=None, help="Optional reference seed_factors.py to verify SHA-256")
     ap.add_argument("--forbid", action="append", default=[], help="Forbidden privacy substring to scan for")
     ap.add_argument("--forbid-file", type=Path, default=None, help="Optional file with one forbidden substring per line")

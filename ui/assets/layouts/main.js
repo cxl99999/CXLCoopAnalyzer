@@ -170,7 +170,7 @@ const overlayCopy = {
         loading: 'Reading replay…',
         archiveSummary: 'Saved summary · Kill counts, unit details, charts and bonus objectives were not recorded.',
         indexedTime: '{0} indexed',
-        empty: 'No replay selected', record: 'Best time', bonus: 'bonus {0}/{1}', apm: '{0} APM',
+        empty: 'No replay selected', record: 'Best time', bonus: 'bonus {0}/{1}', apm: '{0} APM', epm: '{0} EPM',
         unit: 'Unit', share: 'Share', kills: 'Kills', made: 'Made', lost: 'Lost',
         weekly: 'Weekly ({0})', custom: 'Custom ({0})', brutalPlus: 'Brutal+{0}',
         victory: 'Victory', defeat: 'Defeat', session: 'Session · {0} wins / {1} games',
@@ -204,7 +204,7 @@ const overlayCopy = {
         loading: '正在读取录像…',
         archiveSummary: '历史摘要 · 未保存击杀数、单位明细、图表和奖励目标。',
         indexedTime: '{0}（索引时长）',
-        empty: '未选择录像', record: '最快纪录', bonus: '奖励目标 {0}/{1}', apm: '每分钟操作 {0} 次',
+        empty: '未选择录像', record: '最快纪录', bonus: '奖励目标 {0}/{1}', apm: '{0} APM', epm: '{0} EPM',
         unit: '单位', share: '占比', kills: '击杀', made: '生产', lost: '损失',
         weekly: '每周突变（{0}）', custom: '自定义突变（{0}）', brutalPlus: '残酷+{0}',
         victory: '胜利', defeat: '失败', session: '本次会话 · {0} 胜 / {1} 局',
@@ -300,7 +300,9 @@ function renderPlayerLabels(data) {
         fillCommander('com' + n, data[prefix + 'Commander'], data[prefix + 'CommanderLevel']);
         text('CMtalent' + n, scoDisplayName('terms', data[prefix + 'Prestige']));
         const apm = data[prefix + 'APM'];
-        text('apm' + n, apm == null ? '' : formatCopy('apm', apm));
+        const epm = data[prefix + 'EPM'];
+        text('apm' + n, [apm != null && formatCopy('apm', apm),
+            Number.isFinite(epm) && formatCopy('epm', Math.round(epm))].filter(Boolean).join(' · '));
     });
 }
 function scoSetLanguage(value) {

@@ -697,6 +697,7 @@ class mass_replay_analysis:
 
                     new['main'] = r.players[main]['name']
                     new['mainAPM'] = r.players[main]['apm']
+                    new['mainEPM'] = (r.players[main].get('performance') or {}).get('eapm')
                     new['mainCommander'] = r.players[main]['commander']
                     new['mainCommanderLevel'] = r.players[main]['commander_level']
                     new['mainIcons'] = r.players[main].get('icons', {})
@@ -710,6 +711,7 @@ class mass_replay_analysis:
 
                     new['ally'] = r.players[ally]['name']
                     new['allyAPM'] = r.players[ally]['apm']
+                    new['allyEPM'] = (r.players[ally].get('performance') or {}).get('eapm')
                     new['allyCommander'] = r.players[ally]['commander']
                     new['allyCommanderLevel'] = r.players[ally]['commander_level']
                     new['allyIcons'] = r.players[ally].get('icons', {})

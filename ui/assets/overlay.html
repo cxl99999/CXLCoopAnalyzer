@@ -58,6 +58,8 @@
     }
     body.wv2-interactive #stats {
       pointer-events: auto;
+      /* The window is cut to the panels in this mode, which would cut the shadow as well. */
+      box-shadow: none;
       top: 4.8vh;
       max-height: calc(var(--work-h-vh, 96vh) - 6.8vh);
     }
@@ -264,7 +266,45 @@
           : 'Interactive mode (scrollable)';
         document.getElementById('wv2-lock-btn').textContent = zh ? '恢复穿透' : 'Click-through';
         document.getElementById('wv2-hide-btn').textContent = zh ? '隐藏' : 'Hide';
+        watchHitRects(!clickThrough);
       };
+
+      // Interactive mode: only the panels on screen take the mouse. The host cuts the window to
+      // these rectangles, so the transparent rest no longer covers what is underneath.
+      const HIT_PANELS = '#wv2-interactive-bar, #stats, #charts .chart, #otherstats > div, #playerstats';
+      let hitTimer = 0, hitKey = '', hitSent = 0;
+      function hitRects() {
+        const dpr = window.devicePixelRatio || 1;
+        const rects = [];
+        for (const el of document.querySelectorAll(HIT_PANELS)) {
+          if (!el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
+          const r = el.getBoundingClientRect();
+          if (r.width < 2 || r.height < 2) continue;
+          rects.push([Math.floor(r.left * dpr) - 1, Math.floor(r.top * dpr) - 1,
+                      Math.ceil(r.right * dpr) + 1, Math.ceil(r.bottom * dpr) + 1]);
+        }
+        return rects;
+      }
+      function reportHitRects() {
+        const invoke = window.__TAURI__?.core?.invoke;
+        if (!invoke) return;
+        const rects = hitRects();
+        const key = JSON.stringify(rects);
+        // Repeated every two seconds in case the host resized or recreated the window.
+        if (key === hitKey && Date.now() - hitSent < 2000) return;
+        hitKey = key;
+        hitSent = Date.now();
+        invoke('overlay_set_hit_rects', { rects }).catch(() => {});
+      }
+      function watchHitRects(on) {
+        clearInterval(hitTimer);
+        hitTimer = 0;
+        hitKey = '';
+        if (on) {
+          reportHitRects();
+          hitTimer = setInterval(reportHitRects, 100);
+        }
+      }
 
       window.cxlUpdateConfig = function (init) {
         if (!init) return;

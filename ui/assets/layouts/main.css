@@ -2,8 +2,9 @@
    viewport on the selected monitor and applies its configured size and offset. */
 #analysis-panel {
     position: absolute;
-    top: 5vh;
-    bottom: 5vh;
+    /* Same top as the column on the right, whatever currently starts that column. */
+    top: var(--column-top, 2vh);
+    bottom: 2vh;
     left: var(--edge);
     right: calc(var(--card-width) + var(--edge) + var(--column-gap));
 }
@@ -269,8 +270,9 @@ body {
 }
 #otherstats > div:not(:empty) { padding: 3px 8px; background: var(--panel); border-radius: 5px; }
 #otherstats > div { opacity: 0; transition: opacity .25s; }
-body { --ally-top: 2vh; }
-body.wv2-interactive { --ally-top: calc(2vh + var(--small) * 1.5 + 20px); }
+body { --ally-top: 2vh; --column-top: 2vh; }
+body.wv2-interactive { --ally-top: calc(2vh + var(--small) * 1.5 + 20px); --column-top: 4.8vh; }
+body.wv2-interactive.ally-visible { --column-top: var(--ally-top); }
 #playerstats {
     position: absolute;
     top: var(--ally-top);

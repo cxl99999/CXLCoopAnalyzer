@@ -2490,6 +2490,23 @@ body.light-theme .date-input {
 }
 
 .upload-actions .btn { min-width: 6em; }
+
+/* Quick start: a short list of terms and one-line answers. */
+#quick-start { width: min(94vw, 40em); }
+.guide-list { margin: 12px 0 16px; }
+.guide-list dt { font-weight: 600; }
+.guide-list dd { margin: 2px 0 12px; color: var(--sub); line-height: 1.5; }
+.guide-list dd:last-child { margin-bottom: 0; }
+.guide-list kbd {
+  padding: 1px 7px;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 #forget-confirm, #prompt-error, #telemetry-status.error { color: var(--bad); }
 
 #telemetry-preview {

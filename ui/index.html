@@ -79,7 +79,7 @@
       </div>
 
       <footer id="sidebar-footer">
-        <div id="footer-version" class="num">Version 2026.12.22.3</div>
+        <div id="footer-version" class="num">Version 2026.12.22.4</div>
         <a id="footer-homepage" data-url="https://cxlcoop.com">cxlcoop.com</a>
         <a id="footer-support" data-url="https://cxlcoop.com/#support" data-tr="Support me">Support me</a>
         <a id="footer-upstream" data-url="https://github.com/FluffyMaguro/SC2_Coop_Overlay" data-tr="Forked from Maguro's SCO">Forked from Maguro's SCO</a>
@@ -294,6 +294,7 @@
               <div id="set-hotkeys-list" class="hk-list"></div>
               <div id="hotkey-feedback" class="field-hint" role="status" aria-live="polite" hidden></div>
               <div class="field-hint" data-tr="Hotkey recorder hint">点击快捷键框后按下组合键即可立即生效；按退格/删除键清除，按 Esc 取消。</div>
+              <div class="field-row"><button id="guide-open" class="upload-link" data-tr="Show quick start"></button></div>
             </div>
           </div>
 
@@ -585,6 +586,25 @@
     <div class="upload-actions">
       <button class="btn" id="prompt-decline" data-tr="Don't send"></button>
       <button class="btn primary" id="prompt-confirm" data-tr="Confirm"></button>
+    </div>
+  </dialog>
+
+  <dialog id="quick-start" class="upload-dialog" aria-labelledby="guide-title" aria-describedby="guide-intro">
+    <h2 id="guide-title" data-tr="Quick start"></h2>
+    <p id="guide-intro" data-tr="Guide intro"></p>
+    <dl class="guide-list">
+      <dt data-tr="After each game"></dt>
+      <dd id="guide-auto"></dd>
+      <dt data-tr="Show or hide it yourself"></dt>
+      <dd><span id="guide-hotkey"></span> <span data-tr="Guide buttons"></span></dd>
+      <dt data-tr="Mouse and the overlay"></dt>
+      <dd data-tr="Guide mouse"></dd>
+      <dt data-tr="Change the hotkeys"></dt>
+      <dd data-tr="Guide change"></dd>
+    </dl>
+    <div class="upload-actions">
+      <button class="btn" id="guide-hotkeys" data-tr="Open hotkey settings"></button>
+      <button class="btn primary" id="guide-close" data-tr="Got it" autofocus></button>
     </div>
   </dialog>
 

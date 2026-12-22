@@ -21,7 +21,8 @@ use {
         DWMWCP_DONOTROUND,
     },
     windows::Win32::Graphics::Gdi::{
-        EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFOEXW,
+        CombineRgn, CreateRectRgn, DeleteObject, EnumDisplayMonitors, GetMonitorInfoW,
+        SetWindowRgn, HDC, HMONITOR, MONITORINFOEXW, RGN_OR,
     },
     windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI},
     windows::Win32::UI::WindowsAndMessaging::{
@@ -212,6 +213,8 @@ pub fn configure_overlay_window(win: &WebviewWindow, click_through: bool) -> Res
         ex &= !WS_EX_APPWINDOW.0;
         if click_through {
             ex |= WS_EX_LAYERED.0 | WS_EX_TRANSPARENT.0 | WS_EX_NOACTIVATE.0;
+            // The whole window lets the mouse through again, so the interactive outline is not needed.
+            let _ = SetWindowRgn(hwnd, None, true);
         } else {
             ex &= !(WS_EX_LAYERED.0 | WS_EX_TRANSPARENT.0 | WS_EX_NOACTIVATE.0);
         }
@@ -244,6 +247,37 @@ pub fn configure_overlay_window(win: &WebviewWindow, click_through: bool) -> Res
     })
     .map_err(|e| format!("with_webview SetDefaultBackgroundColor failed: {e}"))?;
 
+    Ok(())
+}
+
+/// Interactive mode: keep only these client rectangles (physical pixels) as the window's area.
+/// Everything outside them is neither drawn nor hit, so clicks reach the windows underneath.
+/// An empty list restores the full window.
+#[cfg(windows)]
+pub fn set_overlay_region(win: &WebviewWindow, rects: &[[i32; 4]]) -> Result<(), String> {
+    let hwnd = hwnd_of(win)?;
+    unsafe {
+        if rects.is_empty() {
+            let _ = SetWindowRgn(hwnd, None, true);
+            return Ok(());
+        }
+        let region = CreateRectRgn(0, 0, 0, 0);
+        if region.is_invalid() {
+            return Err("CreateRectRgn failed".into());
+        }
+        for r in rects {
+            let part = CreateRectRgn(r[0], r[1], r[2], r[3]);
+            if !part.is_invalid() {
+                let _ = CombineRgn(Some(region), Some(region), Some(part), RGN_OR);
+                let _ = DeleteObject(part.into());
+            }
+        }
+        // On success the system owns the region.
+        if SetWindowRgn(hwnd, Some(region), true) == 0 {
+            let _ = DeleteObject(region.into());
+            return Err("SetWindowRgn failed".into());
+        }
+    }
     Ok(())
 }
 

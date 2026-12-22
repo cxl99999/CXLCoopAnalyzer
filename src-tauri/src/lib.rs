@@ -1033,8 +1033,13 @@ async fn telemetry(
     let st = Arc::clone(state.inner());
     let sc = Arc::clone(sidecar_mgr.inner());
     match action.as_str() {
-        "prompt" | "shown" => {
-            if !sc.telemetry.prompt_enabled() {
+        "prompt" | "shown" | "guide" => {
+            let enabled = if action == "guide" {
+                sc.telemetry.guide_enabled()
+            } else {
+                sc.telemetry.prompt_enabled()
+            };
+            if !enabled {
                 return Ok(Value::Null);
             }
             let visible = sc.telemetry.startup_complete.load(Ordering::Acquire)
@@ -1697,6 +1702,33 @@ async fn overlay_show(
     .map_err(|e| e.to_string())?
 }
 
+/// Sent by the overlay page while it is interactive: the panels it currently shows.
+#[tauri::command]
+async fn overlay_set_hit_rects(
+    app: AppHandle,
+    state: tauri::State<'_, Arc<OverlayState>>,
+    rects: Vec<[f64; 4]>,
+) -> Result<(), String> {
+    let st = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        let win = ensure_overlay_window(&app, "assets/overlay.html")?;
+        // Checked here as well: a late message must not outline a click-through window.
+        if *st.click_through.lock().unwrap() {
+            return overlay_win::set_overlay_region(&win, &[]);
+        }
+        let rects: Vec<[i32; 4]> = rects
+            .iter()
+            .take(64)
+            .filter(|r| r.iter().all(|v| v.is_finite()))
+            .map(|r| r.map(|v| v.clamp(-32768.0, 32767.0) as i32))
+            .filter(|r| r[2] > r[0] && r[3] > r[1])
+            .collect();
+        overlay_win::set_overlay_region(&win, &rects)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 async fn overlay_hide(
     app: AppHandle,
@@ -2132,7 +2164,7 @@ fn setup_tray(app: &AppHandle, state: Arc<OverlayState>, sidecar_mgr: Arc<sideca
 
     let mut tray_builder = TrayIconBuilder::with_id("cxl_coop_tray")
         .menu(&menu)
-        .tooltip("CXL Coop Analyzer · 2026.12.22.3");
+        .tooltip("CXL Coop Analyzer · 2026.12.22.4");
     if let Some(icon) = app.default_window_icon() {
         tray_builder = tray_builder.icon(icon.clone());
     }
@@ -2814,6 +2846,7 @@ pub fn run(webview2: Option<String>) {
             overlay_show,
             overlay_hide,
             overlay_set_click_through,
+            overlay_set_hit_rects,
             overlay_set_opacity,
             overlay_set_scale,
             overlay_set_zoom,

@@ -4,7 +4,7 @@
 
 StarCraft II Co-op Missions replay analyzer and in-game post-match overlay. Forked from Maguro's SCO v2.48 (GPL-3.0); the Brutal+ seed reconstruction algorithm is provided by bbx.
 
-Current version: **2026.12.22.3**
+Current version: **2026.12.22.4**
 
 ## What changed from the original SCO?
 
@@ -190,6 +190,13 @@ You can manage uploads under **Settings → General → Data upload**.
 
 ## Changelog
 
+### 2026.12.22.4
+
+- With the overlay set to Interactive, only the panels it shows take the mouse. The transparent rest no longer covers the windows underneath.
+- The overlay shows EPM (effective actions per minute) next to each player's APM.
+- The charts on the left of the overlay line up with the top of the result panel on the right.
+- New quick start. It appears once on first use, after the language and data upload questions, and explains the default hotkey (`Ctrl+\`), how to show and hide the overlay yourself, and where to change the hotkeys. You can open it again under Settings → Hotkeys.
+
 ### 2026.12.22.3
 
 - With **Match records** upload on, each game now also includes both players’ objective counts, army value at eight minutes, pauses without input and the time a player left early. Fully analyzed games you already uploaded are sent once more in the background, after new games and never during play, so the pending count rises for a while. Nothing changes if upload is off. **Preview data** shows the new fields before anything is sent.
@@ -267,7 +274,7 @@ The lower left now shows a link when a newer release is available. You can check
 
 ## License & Credits
 
-- Licensed under the **GNU General Public License v3.0** (see `LICENSE`). Complete corresponding source code: https://github.com/cxl99999/CXLCoopAnalyzer (tag `v2026.12.22.3` for this release).
+- Licensed under the **GNU General Public License v3.0** (see `LICENSE`). Complete corresponding source code: https://github.com/cxl99999/CXLCoopAnalyzer (tag `v2026.12.22.4` for this release).
 - Forked from **Maguro's StarCraft II Coop Overlay (SCO) v2.48**: https://github.com/FluffyMaguro/SC2_Coop_Overlay
 - Brutal+ replay seed reconstruction algorithm provided by **bbx**.
 - Full third-party notices in `THIRD_PARTY_NOTICES.txt`.

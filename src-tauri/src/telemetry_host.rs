@@ -47,6 +47,11 @@ impl Host {
         !self.test_mode || std::env::var("CXL_TELEMETRY_PROMPT").as_deref() == Ok("1")
     }
 
+    /// The quick start follows the same rule: isolated runs stay free of dialogs unless asked.
+    pub fn guide_enabled(&self) -> bool {
+        !self.test_mode || std::env::var("CXL_GUIDE_PROMPT").as_deref() == Ok("1")
+    }
+
     pub fn hardware(&self, monitor_index: usize) -> Value {
         let mut data = json!({
             "errors": {

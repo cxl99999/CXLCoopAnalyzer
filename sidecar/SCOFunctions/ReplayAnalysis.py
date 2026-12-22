@@ -981,6 +981,9 @@ def analyse_parsed_replay(filepath, replay, main_player_handles=None, print_kill
         player['performance'] = activity.result(
             player.get('apm', 0), min(END_TIME, user_leave_times.get(p, END_TIME)),
             (m['time'] for m in replay['messages'] if m['player'] == p))
+    # Effective actions per minute, shown next to APM in the overlay.
+    replay_report_dict['mainEPM'] = replay['players'][main_player]['performance'].get('eapm')
+    replay_report_dict['allyEPM'] = replay['players'][ally_player]['performance'].get('eapm')
     del replay['events']
     replay_report_dict['parser'] = replay
     replay_report_dict['mutators'] = replay['mutators']

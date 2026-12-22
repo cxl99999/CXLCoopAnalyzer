@@ -142,6 +142,7 @@ SAFE_SETTINGS_KEYS = {
     "account_folder",
     "language",
     "language_chosen",
+    "quick_start_shown",
     "ui_font_percent",
     "dark_theme",
     "start_with_windows",
@@ -203,6 +204,7 @@ DEFAULT_SETTINGS = {
     "account_folder": None,
     "language": "en",
     "language_chosen": False,
+    "quick_start_shown": False,
     "ui_font_percent": 100,
     "dark_theme": True,
     "start_with_windows": False,
@@ -316,7 +318,7 @@ def bootstrap_data_dir(data_dir: Path, allow_import: bool = True) -> dict:
                         raise RuntimeError(f"Backup SHA-256 verification failed for {rel}")
                     total_bytes += src.stat().st_size
                 info = {
-                    "version": "2026.12.22.3",
+                    "version": "2026.12.22.4",
                     "backed_up": True,
                     "backup_dir": str(bk_dir),
                     "timestamp": ts,
@@ -328,7 +330,7 @@ def bootstrap_data_dir(data_dir: Path, allow_import: bool = True) -> dict:
             else:
                 data_dir.mkdir(parents=True, exist_ok=True)
                 info = {
-                    "version": "2026.12.22.3",
+                    "version": "2026.12.22.4",
                     "backed_up": False,
                     "reason": "fresh_install",
                     "timestamp": time.strftime("%Y%m%d_%H%M%S", time.localtime()),
@@ -340,7 +342,7 @@ def bootstrap_data_dir(data_dir: Path, allow_import: bool = True) -> dict:
         else:
             data_dir.mkdir(parents=True, exist_ok=True)
             info = {
-                "version": "2026.12.22.3",
+                "version": "2026.12.22.4",
                 "backed_up": False,
                 "reason": "fresh_install",
                 "timestamp": time.strftime("%Y%m%d_%H%M%S", time.localtime()),
@@ -1508,7 +1510,7 @@ class SidecarEngine:
             cfg["player_notes"] = preserved_notes
             cfg["own_handles"] = list(self.settings.get("own_handles") or [])
             cfg["account_folder"] = preserved_acc
-            for key in ("language", "language_chosen"):
+            for key in ("language", "language_chosen", "quick_start_shown"):
                 cfg[key] = self.settings.get(key, DEFAULT_SETTINGS[key])
             cfg.update({k: self.settings[k] for k in telemetry.DEFAULTS if k in self.settings})
             cfg.update({k: self.settings[k] for k in update_check.DEFAULTS if k in self.settings})

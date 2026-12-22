@@ -8,3 +8,4 @@ target/
 sidecar_runtime/
 /release_*/
 *.zip
+*.stackdump

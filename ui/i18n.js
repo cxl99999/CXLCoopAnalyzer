@@ -251,6 +251,22 @@ export const UI_ZH = {
   "Match records": "对局记录",
   "Match upload details": "历史和新对局的地图、胜负、难度、双方的账号 ID、名字、指挥官和数据（含目标击杀、离开时间和无操作时长）。用来建立可查询的合作战绩库。不上传录像文件和聊天内容。",
   "Preview data": "查看将发送的内容",
+  "Quick start": "快速上手",
+  "Guide intro": "叠加层的基本用法。之后可以在「设置 → 热键」里再次打开这个说明。",
+  "After each game": "每局结束后",
+  "The overlay shows the result on its own and hides again after {n} seconds.": "叠加层会自动显示本局结果，{n} 秒后自动隐藏。",
+  "The overlay shows the result on its own and stays until you hide it.": "叠加层会自动显示本局结果，并一直显示到你把它隐藏。",
+  "Show or hide it yourself": "手动显示或隐藏",
+  "Press {key} at any time, also while you are in a game.": "随时按 {key}，在游戏里也可以。",
+  "No hotkey is set for this yet.": "还没有为它设置快捷键。",
+  "Guide buttons": "也可以在「对局」页选中一局，点「显示叠加层」或「隐藏叠加层」。",
+  "Mouse and the overlay": "鼠标与叠加层",
+  "Guide mouse": "叠加层默认不挡鼠标。在「对局」页点一下「穿透模式」按钮，它会变成「可交互」，这时可以在叠加层里滚动查看，叠加层顶部会出现「恢复穿透」和「隐藏」两个按钮。",
+  "Change the hotkeys": "修改快捷键",
+  "Guide change": "在「设置 → 热键」里修改。只有「显示／隐藏」有默认值，其余快捷键默认未设置。",
+  "Open hotkey settings": "打开热键设置",
+  "Got it": "知道了",
+  "Show quick start": "查看快速上手",
   "Learn more": "了解详情",
   "Don't send": "暂不发送",
   "Confirm": "确定",
@@ -427,6 +443,10 @@ export class I18n {
   tr(key) {
     if (this.lang === "zh") return UI_ZH[key] || key;
     if (key === "Update check hint") return "Only asks GitHub for the latest version number. No personal or device information is sent. A new version is shown at the lower left; nothing is downloaded automatically.";
+    if (key === "Guide intro") return "The essentials for using the overlay. You can open this again under Settings → Hotkeys.";
+    if (key === "Guide buttons") return "Or select a game on the Games page and use Show overlay or Hide overlay.";
+    if (key === "Guide mouse") return "Clicks pass through the overlay by default. On the Games page, press the Click-through button to switch it to Interactive. You can then scroll inside the overlay, and a bar at its top offers Click-through and Hide.";
+    if (key === "Guide change") return "Go to Settings → Hotkeys. Only Show / Hide has a default; the other hotkeys start unset.";
     if (key === "Feedback intro") return "Tell the author what works, what does not, and what you would like to see. Your message goes straight to the author.";
     if (key === "Feedback message placeholder") return "What happened, or what would you like? For a problem, say what you did and what you expected.";
     if (key === "Feedback contact placeholder") return "Email, QQ or any way the author can reply";
