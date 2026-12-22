@@ -249,7 +249,7 @@ export const UI_ZH = {
   "Device and usage statistics": "设备和使用统计",
   "Device upload details": "系统版本、屏幕分辨率、电脑型号、程序设置，以及你的星际 II 账号 ID 和名字（含曾用名）。用来决定以后的功能怎么适配。",
   "Match records": "对局记录",
-  "Match upload details": "历史和新对局的地图、胜负、难度、双方的账号 ID、名字、指挥官和数据。用来建立可查询的合作战绩库。不上传录像文件和聊天内容。",
+  "Match upload details": "历史和新对局的地图、胜负、难度、双方的账号 ID、名字、指挥官和数据（含目标击杀、离开时间和无操作时长）。用来建立可查询的合作战绩库。不上传录像文件和聊天内容。",
   "Preview data": "查看将发送的内容",
   "Learn more": "了解详情",
   "Don't send": "暂不发送",
@@ -435,7 +435,7 @@ export class I18n {
     if (key === "Send feedback") return "Send";
     if (key === "Upload invitation") return "Choose what to share with the author. You can turn either option off at any time in Settings → General.";
     if (key === "Device upload details") return "Your OS version, screen resolution, computer model, app settings and StarCraft II account IDs and names, including past names. These help the author plan support for different devices.";
-    if (key === "Match upload details") return "Maps, results, difficulty and both players’ account IDs, names, commanders and stats from past and new matches. These help build a searchable co-op database. Replay files and chat stay on your PC.";
+    if (key === "Match upload details") return "Maps, results, difficulty and both players’ account IDs, names, commanders and stats, including objective kills, leave times and idle time, from past and new matches. These help build a searchable co-op database. Replay files and chat stay on your PC.";
     if (key === "Delete upload warning") return "Both uploads will stop and data from this installation will be deleted. Matches also uploaded by others will remain. This cannot be undone. Your local replays and stats are unaffected.";
     if (key === "Search placeholder") return "Map, mutator, weekly, player or commander";
     if (key === "Overlay interaction") return "Click-through mode (pass clicks to underlying game)";

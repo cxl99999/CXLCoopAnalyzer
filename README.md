@@ -4,7 +4,7 @@
 
 StarCraft II Co-op Missions replay analyzer and in-game post-match overlay. Forked from Maguro's SCO v2.48 (GPL-3.0); the Brutal+ seed reconstruction algorithm is provided by bbx.
 
-Current version: **2026.12.22.2**
+Current version: **2026.12.22.3**
 
 ## What changed from the original SCO?
 
@@ -168,12 +168,13 @@ This helps the author improve compatibility and performance. Each app version se
 
 This option contributes to a searchable co-op history. It includes **your ally’s account ID and name**. Only the author can view the records before public search launches. Players will be able to request that their identity be hidden from public results.
 
-The app sends eligible history, including archived entries, in batches of up to 50 summaries. It then sends new games and can resend a summary after analysis adds details. Only official co-op games with both commanders and both account IDs qualify. Custom maps, `[MM]` maps, spectator recordings and non-co-op games are excluded.
+The app sends eligible history, including archived entries, in batches of up to 50 summaries. It then sends new games and can resend a summary after analysis adds details. When a release adds fields, older games that still have full analysis data on your PC are sent once more from that data, without analyzing replays again. Only official co-op games with both commanders and both account IDs qualify. Custom maps, `[MM]` maps, spectator recordings and non-co-op games are excluded.
 
 - A replay fingerprint for deduplication, local match time and UTC offset, region, game version, map, result, duration, difficulty, Brutal+ tier, weekly or custom mutation details, mutators, enemy race and army composition.
 - When available, a match fingerprint that links different recordings of the same game. It is calculated from lobby data and opening commands and contains no file contents.
 - Each player’s slot, account ID, name, whether the account is local, commander, level, prestige, mastery points, APM and kills.
 - Analysis status and, where available, bonus objectives, effective APM, redundant action rate, worker count at six minutes and expansion timing.
+- For fully analyzed games, each player’s objective counts (shuttles, void rifts, propagators and other map or mutator targets, as numbers only), army value at eight minutes, the number and longest length of pauses over one minute without input, and the time a player left early. The leave time is a number of seconds and contains no chat.
 
 ### Privacy and controls
 
@@ -188,6 +189,10 @@ You can manage uploads under **Settings → General → Data upload**.
 - Choose **Stop uploading and delete my data** and confirm. Both uploads stop immediately. If the service is unavailable, the app retries the deletion later. Once complete, the app clears the installation ID and key. Matches and accounts that other uploads still reference may remain.
 
 ## Changelog
+
+### 2026.12.22.3
+
+- With **Match records** upload on, each game now also includes both players’ objective counts, army value at eight minutes, pauses without input and the time a player left early. Fully analyzed games you already uploaded are sent once more in the background, after new games and never during play, so the pending count rises for a while. Nothing changes if upload is off. **Preview data** shows the new fields before anything is sent.
 
 ### 2026.12.22.2
 
@@ -262,7 +267,7 @@ The lower left now shows a link when a newer release is available. You can check
 
 ## License & Credits
 
-- Licensed under the **GNU General Public License v3.0** (see `LICENSE`). Complete corresponding source code: https://github.com/cxl99999/CXLCoopAnalyzer (tag `v2026.12.22.2` for this release).
+- Licensed under the **GNU General Public License v3.0** (see `LICENSE`). Complete corresponding source code: https://github.com/cxl99999/CXLCoopAnalyzer (tag `v2026.12.22.3` for this release).
 - Forked from **Maguro's StarCraft II Coop Overlay (SCO) v2.48**: https://github.com/FluffyMaguro/SC2_Coop_Overlay
 - Brutal+ replay seed reconstruction algorithm provided by **bbx**.
 - Full third-party notices in `THIRD_PARTY_NOTICES.txt`.

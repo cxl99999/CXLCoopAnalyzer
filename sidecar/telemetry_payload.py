@@ -20,6 +20,14 @@ _RACES = {"Terran": "Terran", "Zerg": "Zerg", "Protoss": "Protoss",
 _PLACEHOLDERS = {"to be filled by oem", "system product name", "system manufacturer",
                  "default string", "unknown", "none", "oem", "not applicable", "not specified",
                  "not available", "invalid", "na"}
+# Version of the fields below. Raise it when cached data allows a richer summary, so that
+# telemetry.py sends each finished match once more. 1: uploads that predate this number.
+FIELD_VERSION = 2
+# Only counters of map and mutator targets. The other icons are commander abilities or text.
+OBJECTIVES = ("shuttles", "deadofnight", "voidrifts", "propagators", "voidreanimators", "hfts",
+              "tus", "killbots", "turkey", "minesweeper", "missilecommand")
+_LEFT = "*has left the game*"  # added by ReplayAnalysis from the leave event
+_LEFT_EARLY_SECONDS = 5
 _HOTKEYS = ("show/hide", "show", "hide", "newer", "older", "winrates")
 
 
@@ -167,6 +175,39 @@ def device(engine, hardware):
             "usage": usage, "accounts": _accounts(a)}
 
 
+def _left(r, slot):
+    """Second at which this player left, or None if they stayed to the end of the recording.
+
+    A player can type the same words. The last one counts: nobody can chat after leaving.
+    """
+    times = [m["time"] for m in r.messages or () if isinstance(m, dict) and m.get("text") == _LEFT
+             and m.get("player") == slot and type(m.get("time")) in (int, float) and m["time"] >= 0]
+    return round(max(times)) if times and max(times) < r.accurate_length - _LEFT_EARLY_SECONDS else None
+
+
+def _contribution(r, slot):
+    """Numbers already in the analysis cache. Nothing here reads a replay again."""
+    from ally_summary import _army8
+    p, perf = r.players[slot], r.players[slot]["performance"]
+    icons = p.get("icons")
+    icons = icons if isinstance(icons, dict) else {}
+    objectives = {k: icons[k] for k in OBJECTIVES if _int(icons.get(k), 0, 100_000) is not None}
+    army = None
+    # The army series is stored by name, so it is ambiguous when both players share one.
+    if p.get("name") != r.players[3 - slot].get("name"):
+        try:
+            army = _army8(r, p.get("name"))
+        except (AttributeError, KeyError, TypeError):
+            pass  # A malformed series costs this one number, not the whole match.
+    longest = perf.get("afk_longest")
+    out = _present(objectives=objectives or None,
+                   army_8m=round(army) if type(army) in (int, float) and 0 <= army <= 1_000_000 else None,
+                   afk_longest_s=round(longest) if type(longest) in (int, float) and 0 <= longest <= 86400 else None,
+                   afk_count=_int(perf.get("afk_count"), 0, 10_000))
+    out["left_s"] = _left(r, slot)  # null is an answer here: the player stayed
+    return out
+
+
 def _player(r, slot, owners, full):
     from SCOFunctions.SC2Dictionaries import CommanderMastery
     p = r.players[slot]
@@ -195,6 +236,7 @@ def _player(r, slot, owners, full):
                 metrics[dst] = v
         if metrics:
             data["metrics"] = metrics
+        data.update(_contribution(r, slot))
     return data
 
 
@@ -223,7 +265,7 @@ def _match(engine, r, local, proofs, offset, latest):
     title = engine.weekly_signatures.get((r.map_name, frozenset(mutators))) if r.weekly else None
     proof = proofs.get(r.hash)
     game_version = saved_game_version(proof) if isinstance(proof, dict) else None
-    result = _present(replay_hash=r.hash, match_key=proof["key"] if match_groups.valid(proof) else None,
+    result = _present(replay_hash=r.hash, fv=FIELD_VERSION, match_key=proof["key"] if match_groups.valid(proof) else None,
                       date_local=date.isoformat(), utc_offset_min=offset,
                       map=r.map_name, result=r.result, length_s=round(r.accurate_length),
                       region=r.region if r.region in ("NA", "EU", "KR", "CN", "PTR") else None,

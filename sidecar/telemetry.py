@@ -100,6 +100,23 @@ def patch_consent(cfg, patch):
             cfg["telemetry_secret"] = secrets.token_hex(32)
 
 
+def due(done, row, service_fv=None):
+    """Order in which a match is sent: 0 new or newly analyzed, 1 once more with added fields, None done.
+
+    `done` holds False for a summary without full analysis, then the field version that the
+    service confirmed. Releases before field versions saved True, which counts as version 1.
+    `service_fv` is the version the service last named, None until it has answered.
+    """
+    sent = done.get(row["replay_hash"])
+    if sent is None or (sent is False and row["full_analysis"]):
+        return 0
+    if row["full_analysis"] and isinstance(sent, int) and sent:
+        wanted = row.get("fv", 1)
+        if sent < (wanted if service_fv is None else min(wanted, service_fv)):
+            return 1
+    return None
+
+
 def public_settings(cfg):
     return {k: v for k, v in cfg.items() if k != "telemetry_secret"}
 
@@ -118,6 +135,9 @@ class Outbox:
         self.hardware = None
         self.rows = None
         self.proof_version = 0
+        # Deliberately not saved. An older service ends resending for this run, and the next
+        # start finds out again with at most one batch.
+        self.service_fv = None
         self.snapshots = {}
         self.preview_hash = None
         self.stopped = threading.Event()
@@ -191,8 +211,8 @@ class Outbox:
             self.rows = telemetry_payload.matches(self.e)
             self.proof_version = version
         done = self.state.get("done", {})
-        return [m for m in self.rows if m["replay_hash"] not in done or
-                (done[m["replay_hash"]] is False and m["full_analysis"])]
+        ranked = [(rank, m) for m in self.rows if (rank := due(done, m, self.service_fv)) is not None]
+        return [m for _, m in sorted(ranked, key=lambda x: x[0])]  # stable: new games never wait for old ones
 
     def _invalid(self):
         cfg = self.e.settings
@@ -350,10 +370,15 @@ class Outbox:
             elif kind == "matches":
                 if rejects:
                     self.log(f"matches rejected count={len(rejects)}")
+                if success:
+                    # A service from before field versions ignores the added fields and names none.
+                    fv = reply.get("fv")
+                    self.service_fv = fv if type(fv) is int and fv > 0 else 1
                 done = self.state.setdefault("done", {})
                 for row in rows:
                     h = row["replay_hash"]
-                    done[h] = row["full_analysis"] if success and h not in rejects else "discarded"
+                    done[h] = ("discarded" if not success or h in rejects
+                               else row["full_analysis"] and min(row.get("fv", 1), self.service_fv))
             else:
                 self._save(telemetry_forget_pending=False)
                 self.state["invalid"] = True
