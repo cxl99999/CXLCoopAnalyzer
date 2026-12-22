@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="utf-8" />
   <title>CXL Coop Analyzer</title>
@@ -13,7 +13,7 @@
       root.style.setProperty("--p1", cfg.color_player1 || "#00BB00");
       root.style.setProperty("--p2", cfg.color_player2 || "#FFFF00");
       root.style.backgroundColor = cfg.dark_theme === false ? "#f7f7f5" : "#17191d";
-      root.lang = cfg.language === "en" ? "en" : "zh-CN";
+      root.lang = cfg.language === "zh" ? "zh-CN" : "en";
       setTimeout(() => root.removeAttribute("data-starting"), 4000);
     })();
   </script>
@@ -29,43 +29,43 @@
       <nav class="nav-group" aria-label="Main navigation">
         <button class="nav-btn active" data-page="games">
           <span class="nav-dot"></span>
-          <span class="nav-label" data-tr="Games">对局</span>
+          <span class="nav-label" data-tr="Games">Games</span>
           <span class="nav-count num" id="badge-games">—</span>
         </button>
         <button class="nav-btn" data-page="statistics">
           <span class="nav-dot"></span>
-          <span class="nav-label" data-tr="Statistics">统计</span>
+          <span class="nav-label" data-tr="Statistics">Statistics</span>
           <span class="nav-count num" id="badge-maps">—</span>
         </button>
         <button class="nav-btn" data-page="weeklies">
           <span class="nav-dot"></span>
-          <span class="nav-label" data-tr="Weeklies">每周突变</span>
+          <span class="nav-label" data-tr="Weeklies">Weeklies</span>
           <span class="nav-count num" id="badge-weeklies">—</span>
         </button>
         <button class="nav-btn" data-page="players">
           <span class="nav-dot"></span>
-          <span class="nav-label" data-tr="Players">玩家</span>
+          <span class="nav-label" data-tr="Players">Players</span>
           <span class="nav-count num" id="badge-players">—</span>
         </button>
         <button class="nav-btn" data-page="links">
           <span class="nav-dot"></span>
-          <span class="nav-label" data-tr="Links">链接</span>
+          <span class="nav-label" data-tr="Links">Links</span>
           <span class="nav-count num" id="badge-links">5</span>
         </button>
       </nav>
 
-      <div class="nav-section-label" data-tr="App">应用</div>
+      <div class="nav-section-label" data-tr="App">App</div>
       <nav class="nav-group">
         <button class="nav-btn" data-page="settings">
           <span class="nav-dot"></span>
-          <span class="nav-label" data-tr="Settings">设置</span>
+          <span class="nav-label" data-tr="Settings">Settings</span>
         </button>
       </nav>
 
       <div class="side-controls">
         <div class="seg-pair" role="group" aria-label="Language">
-          <button id="lang-en" type="button">EN</button>
-          <button id="lang-zh" type="button" class="active">中文</button>
+          <button id="lang-en" type="button" class="active">EN</button>
+          <button id="lang-zh" type="button">中文</button>
         </div>
         <div class="font-stepper" role="group" aria-label="Font scale">
           <button id="font-dec" type="button" title="Ctrl+-">A−</button>
@@ -75,10 +75,10 @@
       </div>
 
       <footer id="sidebar-footer">
-        <div id="footer-version" class="num">版本 2026.12.20</div>
+        <div id="footer-version" class="num">Version 2026.12.22</div>
         <a id="footer-homepage" data-url="https://cxlcoop.com">cxlcoop.com</a>
-        <a id="footer-support" data-url="https://cxlcoop.com/#support" data-tr="Support me">支持我</a>
-        <a id="footer-upstream" data-url="https://github.com/FluffyMaguro/SC2_Coop_Overlay" data-tr="Forked from Maguro's SCO">基于 Maguro 的 SCO</a>
+        <a id="footer-support" data-url="https://cxlcoop.com/#support" data-tr="Support me">Support me</a>
+        <a id="footer-upstream" data-url="https://github.com/FluffyMaguro/SC2_Coop_Overlay" data-tr="Forked from Maguro's SCO">Forked from Maguro's SCO</a>
       </footer>
     </aside>
 
@@ -87,17 +87,17 @@
       <!-- GAMES PAGE -->
       <section id="page-games" class="page active">
         <div class="toolbar">
-          <h1 class="page-heading" data-tr="Games">对局</h1>
-          <input id="search-box" class="search-input" type="search" placeholder="地图、因子、周突变、玩家或指挥官" />
+          <h1 class="page-heading" data-tr="Games">Games</h1>
+          <input id="search-box" class="search-input" type="search" placeholder="Map, mutator, weekly, player or commander" />
           <div class="result-seg" role="group">
-            <button data-res="all" class="active" data-tr="All">全部</button>
-            <button data-res="Victory" data-tr="Victories">胜局</button>
-            <button data-res="Defeat" data-tr="Defeats">败局</button>
+            <button data-res="all" class="active" data-tr="All">All</button>
+            <button data-res="Victory" data-tr="Victories">Victories</button>
+            <button data-res="Defeat" data-tr="Defeats">Defeats</button>
           </div>
-          <select id="difficulty-select" class="select-box" aria-label="Difficulty"></select>
+          <select id="difficulty-select" class="select-box" aria-label="Difficulty"><option>Any difficulty</option></select>
           <label class="check-label">
             <input id="show-archived" type="checkbox" />
-            <span data-tr="Show games without replay file">显示没有录像文件的对局</span>
+            <span data-tr="Show games without replay file">Show games without replay file</span>
           </label>
           <span id="shown-count" class="shown-count num">—</span>
         </div>
@@ -105,14 +105,14 @@
         <div id="games-split">
           <div id="games-table-wrap">
             <div class="table-head">
-              <div data-tr="Date">日期</div>
-              <div data-tr="Map · result">地图 · 结果</div>
-              <div data-tr="You + ally">你 + 盟友</div>
-              <div data-tr="Kill share">击杀占比</div>
-              <div class="col-len" data-tr="Length">时长</div>
+              <div data-tr="Date">Date</div>
+              <div data-tr="Map · result">Map · result</div>
+              <div data-tr="You + ally">You + ally</div>
+              <div data-tr="Kill share">Kill share</div>
+              <div class="col-len" data-tr="Length">Length</div>
             </div>
             <div id="games-list" tabindex="0">
-              <div class="empty-state" data-tr="Loading replays…">正在加载录像库…</div>
+              <div class="empty-state" data-tr="Loading replays…">Loading replays…</div>
             </div>
             <div id="backfill-bar" class="backfill-bar" aria-live="polite" style="display:none">
               <span class="backfill-dot"></span>
@@ -122,17 +122,17 @@
 
           <aside id="detail-panel">
             <div id="detail-scroll">
-              <div class="empty-state" data-tr="Loading replays…">正在加载录像库…</div>
+              <div class="empty-state" data-tr="Loading replays…">Loading replays…</div>
             </div>
             <div id="detail-actions">
-              <button id="btn-toggle-overlay" class="btn primary" data-tr="Show overlay">显示叠加层</button>
-              <button id="btn-overlay-shot" class="btn" data-tr="Overlay screenshot">叠加层截图</button>
-              <button id="btn-overlay-mode" class="btn" data-tr="Click-through">穿透模式</button>
-              <button id="btn-find-file" class="btn" data-tr="Find file">定位文件</button>
-              <button id="btn-game-chat" class="btn" data-tr="Chat log">聊天记录</button>
+              <button id="btn-toggle-overlay" class="btn primary" data-tr="Show overlay">Show overlay</button>
+              <button id="btn-overlay-shot" class="btn" data-tr="Overlay screenshot">Overlay screenshot</button>
+              <button id="btn-overlay-mode" class="btn" data-tr="Click-through">Click-through</button>
+              <button id="btn-find-file" class="btn" data-tr="Find file">Find file</button>
+              <button id="btn-game-chat" class="btn" data-tr="Chat log">Chat log</button>
               <div id="ally-info-action" role="group" aria-labelledby="btn-ally-info" aria-describedby="ally-info-tip" tabindex="0">
-                <button id="btn-ally-info" class="btn" data-tr="Ally info" aria-describedby="ally-info-tip" disabled>队友信息</button>
-                <span id="ally-info-tip" role="tooltip" data-tr="Select a game to view ally info.">请先选择一局游戏</span>
+                <button id="btn-ally-info" class="btn" data-tr="Ally info" aria-describedby="ally-info-tip" disabled>Ally info</button>
+                <span id="ally-info-tip" role="tooltip" data-tr="Select a game to view ally info.">Select a game to view ally info.</span>
               </div>
             </div>
           </aside>
@@ -160,6 +160,17 @@
                 <label class="check-label"><input id="set-enable-logging" type="checkbox" checked /><span data-tr="Enable logging">启用日志</span></label>
                 <label class="check-label"><input id="set-dark-theme" type="checkbox" checked /><span data-tr="Dark theme">深色主题</span></label>
                 <label class="check-label"><input id="set-auto-backfill" type="checkbox" checked /><span data-tr="Auto-fill kills and ally stats">自动补全击杀和队友数据</span></label>
+              </div>
+              <div id="update-settings">
+                <label class="check-label">
+                  <input id="set-update-check" type="checkbox" checked disabled aria-describedby="update-hint" />
+                  <span data-tr="Check for new versions at startup"></span>
+                </label>
+                <small id="update-hint" class="field-hint" data-tr="Update check hint"></small>
+                <div class="field-row">
+                  <button id="update-check-now" class="btn" type="button" disabled data-tr="Check now"></button>
+                  <span id="update-status" role="status"></span>
+                </div>
               </div>
               <section id="telemetry-settings" aria-labelledby="telemetry-title">
                 <h4 id="telemetry-title" data-tr="Data upload"></h4>
@@ -465,6 +476,15 @@
     </main>
   </div>
 
+  <dialog id="language-prompt" class="upload-dialog" aria-labelledby="language-title" aria-describedby="language-hint">
+    <h2 id="language-title">Choose your language · <span lang="zh-CN">选择语言</span></h2>
+    <form method="dialog">
+      <button class="btn" id="choose-en" value="en" lang="en" autofocus>English</button>
+      <button class="btn" id="choose-zh" value="zh" lang="zh-CN">简体中文</button>
+    </form>
+    <p id="language-hint">You can change this later at the lower left or in Settings.<br><span lang="zh-CN">之后可以在左下角或设置里更改。</span></p>
+  </dialog>
+
   <dialog id="telemetry-prompt" class="upload-dialog" aria-labelledby="prompt-title" aria-describedby="prompt-intro">
     <h2 id="prompt-title" data-tr="Help improve CXL Coop Analyzer"></h2>
     <p id="prompt-intro" data-tr="Upload invitation"></p>
@@ -543,6 +563,14 @@
   <script>
     document.getElementById("font-reset").textContent = (window.__cxlInitial?.ui_font_percent || 100) + "%";
     document.getElementById("show-archived").checked = window.__cxlInitial?.show_games_without_replay === true;
+    if (window.__cxlInitial?.language_chosen === false) {
+      const dialog = document.getElementById("language-prompt");
+      window.__cxlLanguageChoice = new Promise(resolve => {
+        dialog.addEventListener("close", () => resolve(dialog.returnValue === "zh" ? "zh" : "en"), { once: true });
+      });
+      dialog.showModal();
+      if (document.documentElement.lang === "en") document.documentElement.removeAttribute("data-starting");
+    }
   </script>
   <script src="assets/layouts/ally_messages.js"></script>
   <script type="module" src="app.js"></script>

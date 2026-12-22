@@ -44,6 +44,7 @@ from hidden_features import (
     upload_to_aom,
 )
 import telemetry
+import update_check
 
 
 def send_json(obj: dict) -> None:
@@ -134,9 +135,11 @@ def _own_handles(values):
 
 
 SAFE_SETTINGS_KEYS = {
+    *update_check.DEFAULTS,
     *telemetry.DEFAULTS,
     "account_folder",
     "language",
+    "language_chosen",
     "ui_font_percent",
     "dark_theme",
     "start_with_windows",
@@ -192,9 +195,11 @@ SAFE_SETTINGS_KEYS = {
 
 # v35 Round 31 defaults: Ctrl+\ for Show/Hide, all other hotkeys unset; P1 #00BB00, P2 #FFFF00.
 DEFAULT_SETTINGS = {
+    **update_check.DEFAULTS,
     **telemetry.DEFAULTS,
     "account_folder": None,
-    "language": "zh",
+    "language": "en",
+    "language_chosen": False,
     "ui_font_percent": 100,
     "dark_theme": True,
     "start_with_windows": False,
@@ -308,7 +313,7 @@ def bootstrap_data_dir(data_dir: Path, allow_import: bool = True) -> dict:
                         raise RuntimeError(f"Backup SHA-256 verification failed for {rel}")
                     total_bytes += src.stat().st_size
                 info = {
-                    "version": "2026.12.20",
+                    "version": "2026.12.22",
                     "backed_up": True,
                     "backup_dir": str(bk_dir),
                     "timestamp": ts,
@@ -320,7 +325,7 @@ def bootstrap_data_dir(data_dir: Path, allow_import: bool = True) -> dict:
             else:
                 data_dir.mkdir(parents=True, exist_ok=True)
                 info = {
-                    "version": "2026.12.20",
+                    "version": "2026.12.22",
                     "backed_up": False,
                     "reason": "fresh_install",
                     "timestamp": time.strftime("%Y%m%d_%H%M%S", time.localtime()),
@@ -332,7 +337,7 @@ def bootstrap_data_dir(data_dir: Path, allow_import: bool = True) -> dict:
         else:
             data_dir.mkdir(parents=True, exist_ok=True)
             info = {
-                "version": "2026.12.20",
+                "version": "2026.12.22",
                 "backed_up": False,
                 "reason": "fresh_install",
                 "timestamp": time.strftime("%Y%m%d_%H%M%S", time.localtime()),
@@ -1272,6 +1277,7 @@ class SidecarEngine:
         self.monitor = ReplayMonitor(self)
         self.backfill = BackfillCoordinator(self)
         self.upload = telemetry.Outbox(self)
+        self.updates = update_check.Checker(self, send_json)
 
     def _append_log(self, line: str) -> None:
         if not getattr(self, "settings", {}).get("enable_logging", True):
@@ -1390,20 +1396,31 @@ class SidecarEngine:
             pct = int(round(float(loaded["font_scale"]) * 100))
             cfg["ui_font_percent"] = max(80, min(150, pct))
         self._extra_settings = extra
+        # Legacy settings (including v35) already contain the user's choice.
+        valid_language = loaded.get("language") in ("en", "zh")
+        cfg["language"] = "zh" if loaded.get("language") == "zh" else "en"
+        cfg["language_chosen"] = valid_language and loaded.get("language_chosen", True) is True
+        if valid_language and "language_chosen" not in loaded:
+            try:
+                self._write_settings_file({**loaded, "language_chosen": True})
+            except (OSError, ValueError):
+                self._append_log("Could not persist language preference migration")
         cfg["own_handles"] = _own_handles(cfg.get("own_handles"))
         telemetry.normalize(cfg)
+        cfg["update_check"] = cfg["update_check"] is True
         ss = cfg.get("screenshot_folder")
         if not ss or not os.path.isdir(str(ss)):
             cfg["screenshot_folder"] = str(default_desktop_dir())
         return cfg
 
     def _write_settings_locked(self) -> None:
+        self._write_settings_file({**self._extra_settings, **self.settings})
+
+    def _write_settings_file(self, out: dict) -> None:
         if getattr(self, "_settings_readonly", False):
             raise OSError("Cannot read or back up Settings.json. 请检查原设置文件和目录权限。")
         path = self.data_dir / "Settings.json"
         tmp = path.with_suffix(".json.tmp")
-        out = dict(self._extra_settings)
-        out.update(self.settings)
         tmp.write_text(json.dumps(out, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         os.replace(tmp, path)
 
@@ -1414,6 +1431,14 @@ class SidecarEngine:
             previous = self.settings.copy()
             account_changed = False
             for k, v in (patch or {}).items():
+                if k in ("language", "language_chosen"):
+                    if k == "language" and v in ("en", "zh"):
+                        self.settings.update(language=v, language_chosen=True)
+                    continue
+                if k in update_check.DEFAULTS:
+                    if k == "update_check" and isinstance(v, bool):
+                        self.settings[k] = v
+                    continue  # Only the checker writes its success cache.
                 if k in telemetry.DEFAULTS:
                     continue  # Only typed consent changes can affect upload settings.
                 if k in SAFE_SETTINGS_KEYS:
@@ -1477,7 +1502,10 @@ class SidecarEngine:
             cfg["player_notes"] = preserved_notes
             cfg["own_handles"] = list(self.settings.get("own_handles") or [])
             cfg["account_folder"] = preserved_acc
+            for key in ("language", "language_chosen"):
+                cfg[key] = self.settings.get(key, DEFAULT_SETTINGS[key])
             cfg.update({k: self.settings[k] for k in telemetry.DEFAULTS if k in self.settings})
+            cfg.update({k: self.settings[k] for k in update_check.DEFAULTS if k in self.settings})
             previous = self.settings
             self.settings = cfg
             try:
@@ -2306,7 +2334,7 @@ class SidecarEngine:
             return parsed
         except Exception as exc:
             self._append_log(f"Overlay replay analysis failed: {type(exc).__name__}")
-            if self.settings.get("language") == "en":
+            if self.settings.get("language") != "zh":
                 raise ValueError("Cannot analyse this replay. Check that the file is complete and readable.") from None
             raise ValueError("无法解析此录像，请检查文件是否完整且可读。") from None
 
@@ -2926,6 +2954,9 @@ class SidecarEngine:
         if method == "get_settings":
             with self.lock:
                 return telemetry.public_settings(self.settings)
+        if method == "update_check":
+            self.updates.start(params.get("manual") is True)
+            return {"ok": True}
         if method == "telemetry_hardware":
             with self.lock:
                 self.upload.hardware = params.get("hardware") or {}
@@ -3046,6 +3077,7 @@ def main():
             req = json.loads(line)
             req_id = req.get("id")
             if req.get("method") == "shutdown":
+                engine.updates.stopped.set()
                 engine.upload.stop()
                 engine.backfill.stop()
                 engine.monitor.stop()
@@ -3061,6 +3093,7 @@ def main():
                 "error": str(exc),
                 "traceback": traceback.format_exc(),
             })
+    engine.updates.stopped.set()
     engine.upload.stop()
     engine.backfill.stop()
     engine.monitor.stop()

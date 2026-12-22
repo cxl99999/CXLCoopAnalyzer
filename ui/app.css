@@ -279,6 +279,24 @@ html, body {
   color: var(--link);
 }
 
+/* Reserve space for the optional fifth line at the minimum window height. */
+#sidebar:has(#footer-update) .nav-btn {
+  max-height: 7.5vh;
+}
+
+#sidebar-footer:has(#footer-update) {
+  container-type: inline-size;
+}
+
+#sidebar-footer #footer-update {
+  color: var(--focus);
+  font-size: min(1em, 8cqi);
+}
+
+#sidebar-footer #footer-update:lang(en) {
+  font-size: min(1em, 6.5cqi);
+}
+
 /* Main Content Area */
 #main-area {
   display: flex;
@@ -1000,6 +1018,18 @@ details.mastery-details li .mp {
 .field-hint {
   font-size: calc(12px * var(--scale));
   color: var(--muted);
+}
+
+#update-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+}
+
+#update-hint, #update-status {
+  font-size: calc(12px * var(--scale));
+  color: var(--sub);
 }
 
 .range-slider {
@@ -2343,6 +2373,30 @@ body.light-theme .date-input {
 }
 
 /* Modals (Chat log & Diagnostics) */
+#language-prompt {
+  width: min(94vw, 36em);
+  padding: 1.6em;
+  gap: 1.4em;
+  text-align: center;
+}
+
+#language-prompt form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1em;
+}
+
+#language-prompt .btn {
+  height: 3.4em;
+  font-size: 1.15em;
+  font-weight: 600;
+}
+
+#language-hint {
+  font-size: 0.92em;
+  line-height: 1.65;
+}
+
 /* Native modal dialogs keep keyboard focus inside the current upload panel. */
 #telemetry-settings, .upload-dialog[open] {
   display: flex;

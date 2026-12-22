@@ -5,10 +5,12 @@ import { PlayersController } from "./players.js";
 import { SettingsController } from "./settings.js";
 import { LinksController } from "./links.js";
 import { TelemetryController } from "./telemetry.js";
+import { UpdateController } from "./update.js";
 
 const invoke = window.__TAURI__.core.invoke;
 const listen = window.__TAURI__.event.listen;
 
+const VERSION = "2026.12.22";
 const FONT_STEPS = [85, 90, 100, 110, 125, 140, 150];
 const DIFFICULTY_OPTS = [
   "Any difficulty",
@@ -37,6 +39,7 @@ let playersCtrl = null;
 let settingsCtrl = null;
 let linksCtrl = null;
 let telemetryCtrl = null;
+let updateCtrl = null;
 
 const state = {
   games: [],
@@ -234,8 +237,8 @@ function translateStaticUI() {
   document.getElementById("search-box").placeholder = i18n.tr("Search placeholder");
   document.getElementById("lang-en").classList.toggle("active", i18n.lang === "en");
   document.getElementById("lang-zh").classList.toggle("active", i18n.lang === "zh");
-  document.getElementById("footer-version").textContent =
-    i18n.lang === "zh" ? "版本 2026.12.20" : "Version 2026.12.20";
+  document.getElementById("footer-version").textContent = `${i18n.tr("Version")} ${VERSION}`;
+  updateCtrl?.render();
   populateDifficultyDropdown();
   updateOverlayActionButtons();
   if (lastBackfillState) updateBackfillBar(lastBackfillState);
@@ -814,6 +817,13 @@ function applyLanguage(code) {
   refilterAndRender();
 }
 
+let chosenLanguage;
+function chooseLanguage(language) {
+  chosenLanguage = language;
+  applyLanguage(language);
+  return saveSettingsPatch({ language, language_chosen: true });
+}
+
 function wireEvents() {
   document.querySelectorAll(".nav-btn[data-page]").forEach((btn) => {
     btn.addEventListener("click", () => switchPage(btn.dataset.page));
@@ -821,8 +831,7 @@ function wireEvents() {
 
   for (const language of ["en", "zh"]) {
     document.getElementById("lang-" + language).addEventListener("click", () => {
-      applyLanguage(language);
-      saveSettingsPatch({ language });
+      chooseLanguage(language);
     });
   }
 
@@ -1205,6 +1214,7 @@ async function bootstrap() {
       updateOverlayActionButtons();
     },
     applyLanguage,
+    chooseLanguage,
     applyTheme,
     applyColors,
     applyFontScale,
@@ -1233,7 +1243,7 @@ async function bootstrap() {
   state.settings = { ...initial };
   try {
     await i18n.load();
-    i18n.setLang(initial.language || "zh");
+    i18n.setLang(initial.language);
     applyFontScale(initial.ui_font_percent);
     state.showArchived = initial.show_games_without_replay === true;
     translateStaticUI();
@@ -1241,14 +1251,17 @@ async function bootstrap() {
     document.documentElement.removeAttribute("data-starting");
   }
 
+  const languageReady = window.__cxlLanguageChoice?.then(chooseLanguage);
   const [info, cfg] = await Promise.all([
     invoke("app_info").catch(() => ({})),
     startupRequest("sidecar_get_settings"),
   ]);
 
   if (snapshotGeneration !== 0) return;
-  state.settings = cfg || {};
-  i18n.setLang(cfg.language === "en" ? "en" : "zh");
+  // A choice made while the initial settings request was in flight wins.
+  state.settings = chosenLanguage ? { ...cfg, language: chosenLanguage, language_chosen: true } : cfg;
+  updateCtrl = new UpdateController({ invoke, listen, i18n, saveSettingsPatch, version: VERSION }, cfg.update_check !== false);
+  i18n.setLang(state.settings.language);
   applyTheme(cfg.dark_theme !== false);
   applyFontScale(cfg.ui_font_percent || 100, false);
   applyColors(cfg.color_player1 || "#00BB00", cfg.color_player2 || "#FFFF00");
@@ -1283,7 +1296,8 @@ async function bootstrap() {
       domMs: window.__cxlPerf.domReadyMs || 0,
       firstFrameMs: window.__cxlPerf.firstFrameMs || 0,
     }).catch(() => {});
-    telemetryCtrl.start();
+    Promise.resolve(languageReady).then(() => telemetryCtrl.start());
+    updateCtrl.start();
   });
 }
 

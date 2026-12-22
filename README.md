@@ -4,9 +4,103 @@
 
 StarCraft II Co-op Missions replay analyzer and in-game post-match overlay. Forked from Maguro's SCO v2.48 (GPL-3.0); the Brutal+ seed reconstruction algorithm is provided by bbx.
 
-Current version: **2026.12.20**
+Current version: **2026.12.22**
+
+## What changed from the original SCO?
+
+CXL Coop Analyzer reuses the replay parser of Maguro's SCO 2.48. The post-game overlay, the game list, the Players, Statistics and Weeklies pages, hotkeys, screenshots, player notes, the tray icon and starting with Windows all come from the original. Everything listed below was added or reworked in this fork.
+
+### Brutal+
+
+- **Mutators for the first Brutal+ game.** The original reads Brutal+ mutators only from a restarted game. This fork reconstructs them from the replay with a seed algorithm provided by bbx, so the first game lists every mutator too.
+- Each mutator list says where it came from. When the seed result and the events in the replay disagree, the list is flagged for review.
+- Checked on every release against 28 replays with known answers.
+- Statistics can be filtered by **Brutal+ 1–3** and **Brutal+ 4–6**.
+
+Reconstruction needs an official co-op map, a regular Battle.net lobby, both players on the same Brutal+ tier from 1 to 6, and no extension mod.
+
+### Chinese interface
+
+- Switch between English and 简体中文 with one click. The original is English only.
+- Maps, mutators, commanders, units, masteries and prestiges have Chinese names.
+- All 180 weekly mutations have Chinese names. Search by Chinese name, English name or the original name.
+
+### Weeklies page
+
+- A completion progress bar.
+- Filters for all, completed and not completed.
+- Icons for 62 official mutators, with full descriptions.
+
+### Ally card
+
+When a game starts, the original shows games played together, win rate, kill share, APM, the most-used commander and your note. This fork extends that into a card built from your local replays.
+
+- Games played together, wins and losses.
+- Kill share for your ally and for you.
+- Your ally's effective APM, next to a typical value for the same commander.
+- How many times your ally left early.
+- **Relative level** from 1 to 5, with a confidence level. It compares your ally's past contributions with yours. AI-generated, for reference only. It stays on your device.
+- Optional detailed stats: usual commanders and last game together; army value at 8 minutes and kill share, compared with other allies on the same commander, or with all allies when there are too few games; APM, compared with all allies; redundant action rate, workers at 6 minutes, expansion timing and idle periods; and games lost within 5 minutes where your ally was not recorded leaving first.
+- An **Ally info** button on the home page shows the same card for the game you select in the list. When a game cannot be looked up, the button is greyed out and says why.
+- Only Brutal, Brutal+, weekly mutations and custom mutations are counted. Games between your own accounts are left out.
+
+### Statistics
+
+- **My performance** compares your kill share and effective APM for each commander with allies who played the same commander.
+
+### Replay library
+
+- Replays recorded while the app was closed are imported at the next startup, newest first, with a progress indicator.
+- Older replays that lack kill or operation data are completed in the background. The game you click is done first.
+- Background work pauses while a game is loading or running.
+- Old replays copied into the folder are imported quietly instead of popping up as a new result. Renamed or moved replays are linked again.
+- Your accounts and past names are recognised from the account folders and replay paths. You can also mark an account as yours by hand.
+- Two recordings of the same match from two of your accounts show as one entry in the game list.
+
+### Overlay
+
+- Scales with screen resolution and Windows display scaling. The size can also be set from 70% to 200%.
+- Opacity from 30% to 100%, and a click-through switch.
+- **Hide masteries**, for recording and screenshots.
+- Screenshots are saved as PNG files with a transparent background.
+- Fades are consistent, and switching games no longer flashes the previous one.
+
+### Interface
+
+- A redesigned game list with a kill share bar in every row, and a detail panel with the map banner and commander portraits.
+- Dark and light themes on every page. Font size from 85% to 150%.
+- Search by date, difficulty and result.
+- The Players page can show only players with notes, and lists region and win rate per account.
+- Hotkey capture warns about conflicts and works with F keys, non-US keyboard layouts and input methods.
+- A first-launch language choice.
+
+### Install and upgrade
+
+- On first launch, existing data from the older CXL version is copied to a backup and every file is verified before anything is written.
+- If an older copy is still running from another folder, the app tells you to quit it first. If Start with Windows is on and points to a missing or older copy, it is updated to the current one.
+- A prompt with a download link appears when the WebView2 runtime is missing.
+- Runs from folders with Chinese or Japanese characters or spaces in the path.
+- An [update check](#update-check) shows a link when a newer release is out. Nothing is downloaded automatically.
+
+### Under the hood
+
+- The window and overlay are rebuilt on Tauri 2 and the WebView2 runtime that ships with Windows, replacing PyQt5 and its bundled Chromium. Replay parsing still uses the original Python code.
+- The download is 17 MB. The latest release of the original, 2.47, is an 85 MB download.
+- No console window. Starting the app a second time brings the existing window to the front.
+- The overlay window is created only when it is first needed.
+- The app opens no local network port, so Windows shows no firewall prompt.
+
+### Also new
+
+- Optional [data upload](#data-upload), off by default, towards a searchable co-op history.
+
+### Not carried over
+
+The commander randomizer, performance overlay, Twitch bot, replay upload and fast-expand hints from the original have no interface in this version.
 
 ## Quick Start
+
+Choose your language on first launch (English by default) and change it any time at the lower left or in Settings.
 
 1. **Portable**: Extract the release zip to **any folder** (Unicode and spaces supported) and run `CXLCoopAnalyzer.exe`. Keep `sidecar\` and `sidecar_runtime\` next to the executable.
 2. **First-launch verified backup**:
@@ -38,9 +132,15 @@ If the app missed one of your accounts, expand the name in **Players** and check
 
 Under **Statistics → My performance**, compare your kill share and effective APM for each commander with results from allies who used the same commander. This table uses the same local games as the ally card, ignores the filters above it and is never uploaded.
 
+## Update check
+
+By default, the app checks for a new version at startup and reuses a successful result for 24 hours. It asks GitHub only for the latest release number and sends no personal or device information, though GitHub can see your IP address just as it can when you visit a web page. Turn off **Check for new versions at startup** in **Settings → General**, or use **Check now** at any time. A link at the lower left opens the release page in your browser, and nothing downloads automatically.
+
 ## Data upload
 
 **Both options are off by default.** On first launch, including after upgrading from a version without these options, the app asks once. You can choose either, both or neither. Closing the prompt or pressing Esc leaves both off. You can use the analyzer without sharing data.
+
+The [update check](#update-check) runs independently of these choices.
 
 ### Device and usage statistics
 
@@ -77,6 +177,13 @@ You can manage uploads under **Settings → General → Data upload**.
 - Choose **Stop uploading and delete my data** and confirm. Both uploads stop immediately. If the service is unavailable, the app retries the deletion later. Once complete, the app clears the installation ID and key. Matches and accounts that other uploads still reference may remain.
 
 ## Changelog
+
+### 2026.12.22
+
+The lower left now shows a link when a newer release is available. You can check manually or turn off startup checks in **Settings → General**.
+
+- English is now the default language. On first launch, you can choose English or Simplified Chinese.
+- The README now lists what changed from the original SCO.
 
 ### 2026.12.20
 
@@ -140,7 +247,7 @@ You can manage uploads under **Settings → General → Data upload**.
 
 ## License & Credits
 
-- Licensed under the **GNU General Public License v3.0** (see `LICENSE`). Complete corresponding source code: https://github.com/cxl99999/CXLCoopAnalyzer (tag `v2026.12.20` for this release).
+- Licensed under the **GNU General Public License v3.0** (see `LICENSE`). Complete corresponding source code: https://github.com/cxl99999/CXLCoopAnalyzer (tag `v2026.12.22` for this release).
 - Forked from **Maguro's StarCraft II Coop Overlay (SCO) v2.48**: https://github.com/FluffyMaguro/SC2_Coop_Overlay
 - Brutal+ replay seed reconstruction algorithm provided by **bbx**.
 - Full third-party notices in `THIRD_PARTY_NOTICES.txt`.

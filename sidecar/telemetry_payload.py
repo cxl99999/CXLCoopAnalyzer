@@ -162,7 +162,7 @@ def device(engine, hardware):
     opacity = settings.get("overlay_opacity")
     if type(opacity) in (int, float) and 0 <= opacity <= 1:
         usage["overlay_opacity"] = round(100 * opacity)
-    lang = "en" if settings.get("language") == "en" else "zh"
+    lang = "zh" if settings.get("language") == "zh" else "en"
     return {"app": {"version": VERSION, "language": lang}, **_hardware(hardware or {}),
             "usage": usage, "accounts": _accounts(a)}
 

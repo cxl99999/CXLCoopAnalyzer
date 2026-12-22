@@ -104,7 +104,7 @@ impl OverlayState {
             selected_hash: Mutex::new(None),
             last_auto_hash: Mutex::new(None),
             ordered_local_hashes: Mutex::new(Vec::new()),
-            language: Mutex::new("zh".to_string()),
+            language: Mutex::new("en".to_string()),
             colors: Mutex::new([
                 "#00BB00".to_string(),
                 "#FFFF00".to_string(),
@@ -188,9 +188,7 @@ impl OverlayState {
         if let Some(to) = s.get("top_offset").and_then(|v| v.as_i64()) {
             *self.top_offset.lock().unwrap() = to.clamp(-2000, 2000) as i32;
         }
-        if let Some(lang) = s.get("language").and_then(|v| v.as_str()) {
-            *self.language.lock().unwrap() = lang.to_string();
-        }
+        *self.language.lock().unwrap() = if s["language"] == "zh" { "zh" } else { "en" }.to_string();
         {
             let mut cols = self.colors.lock().unwrap();
             if let Some(c) = s.get("color_player1").and_then(|v| v.as_str()) {
@@ -802,6 +800,9 @@ fn handle_sidecar_event(
 ) {
     let kind = ev.get("event").and_then(|v| v.as_str()).unwrap_or("");
     match kind {
+        "update_result" => {
+            let _ = app.emit_to("main", "updates:result", ev);
+        }
         "new_replay" => {
             let replay_row = ev.get("replay").cloned().unwrap_or(Value::Null);
             let counts = ev.get("counts").cloned().unwrap_or(Value::Null);
@@ -1101,6 +1102,17 @@ async fn sidecar_get_games(
 }
 
 #[tauri::command]
+async fn sidecar_update_check(
+    sidecar_mgr: tauri::State<'_, Arc<sidecar::SidecarManager>>,
+    manual: bool,
+) -> Result<Value, String> {
+    let sc = Arc::clone(sidecar_mgr.inner());
+    tauri::async_runtime::spawn_blocking(move || sc.call("update_check", json!({"manual": manual})))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 async fn sidecar_get_self_comparison(
     sidecar_mgr: tauri::State<'_, Arc<sidecar::SidecarManager>>,
 ) -> Result<Value, String> {
@@ -1253,12 +1265,20 @@ async fn sidecar_save_settings(
             validate_hotkey_patch(&st, &patch)?;
         }
         let refresh_device = patch["telemetry_device"] == true || patch.get("monitor").is_some();
+        let update_language = patch.get("language").is_some();
         let answered = patch["telemetry_asked"] == true;
         let res = sc.call("save_settings", patch)?;
         if answered {
             sc.telemetry.prompt_open.store(false, Ordering::Release);
         }
         st.apply_settings_json(&res);
+        if update_language {
+            if let Some(tray) = app.try_state::<TrayItems>() {
+                for (item, label) in tray.items.iter().zip(tray_labels(res["language"] == "zh")) {
+                    let _ = item.set_text(label);
+                }
+            }
+        }
         if refresh_device {
             refresh_hardware(&st, &sc);
         }
@@ -2043,19 +2063,32 @@ fn spawn_gate_c_rpc_loop(app: AppHandle, state: Arc<OverlayState>) {
     });
 }
 
+struct TrayItems {
+    items: [MenuItem<tauri::Wry>; 3],
+}
+
+fn tray_labels(zh: bool) -> [&'static str; 3] {
+    if zh {
+        ["显示主窗口", "显示/隐藏叠加层", "退出"]
+    } else {
+        ["Show", "Toggle Overlay", "Quit"]
+    }
+}
+
 fn setup_tray(app: &AppHandle, state: Arc<OverlayState>, sidecar_mgr: Arc<sidecar::SidecarManager>) -> Result<(), String> {
-    let show_item = MenuItem::with_id(app, "tray_show", "显示主窗口 / Show", true, None::<&str>)
+    let [show, toggle, quit] = tray_labels(*state.language.lock().unwrap() == "zh");
+    let show_item = MenuItem::with_id(app, "tray_show", show, true, None::<&str>)
         .map_err(|e| e.to_string())?;
-    let toggle_item = MenuItem::with_id(app, "tray_overlay", "显示/隐藏叠加层 / Toggle Overlay", true, None::<&str>)
+    let toggle_item = MenuItem::with_id(app, "tray_overlay", toggle, true, None::<&str>)
         .map_err(|e| e.to_string())?;
-    let quit_item = MenuItem::with_id(app, "tray_quit", "退出 / Quit", true, None::<&str>)
+    let quit_item = MenuItem::with_id(app, "tray_quit", quit, true, None::<&str>)
         .map_err(|e| e.to_string())?;
     let menu = Menu::with_items(app, &[&show_item, &toggle_item, &quit_item])
         .map_err(|e| e.to_string())?;
 
     let mut tray_builder = TrayIconBuilder::with_id("cxl_coop_tray")
         .menu(&menu)
-        .tooltip("CXL Coop Analyzer · 2026.12.20");
+        .tooltip("CXL Coop Analyzer · 2026.12.22");
     if let Some(icon) = app.default_window_icon() {
         tray_builder = tray_builder.icon(icon.clone());
     }
@@ -2100,6 +2133,7 @@ fn setup_tray(app: &AppHandle, state: Arc<OverlayState>, sidecar_mgr: Arc<sideca
         .build(app)
         .map_err(|e| e.to_string())?;
 
+    app.manage(TrayItems { items: [show_item, toggle_item, quit_item] });
     Ok(())
 }
 
@@ -2451,6 +2485,12 @@ fn spawn_qa_rpc_loop(
                     "data_dir": sidecar::dev_data_dir().display().to_string(),
                     "hotkey": state.active_hotkey.lock().unwrap().clone(),
                 })),
+                "tray_labels" => {
+                    let tray = app.try_state::<TrayItems>().ok_or("tray unavailable")?;
+                    let labels = tray.items.iter().map(|item| item.text())
+                        .collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?;
+                    Ok(json!(labels))
+                }
                 "eval_main" => {
                     let code = req.params.get("code").and_then(|v| v.as_str()).unwrap_or("");
                     let win = app.get_webview_window("main").ok_or("main window missing")?;
@@ -2696,6 +2736,7 @@ pub fn run(webview2: Option<String>) {
             sidecar_get_games,
             sidecar_get_statistics,
             sidecar_get_self_comparison,
+            sidecar_update_check,
             sidecar_get_weeklies,
             sidecar_get_players,
             sidecar_save_player_note,
@@ -2781,7 +2822,10 @@ pub fn run(webview2: Option<String>) {
                     if isolated_test && qa_rpc {
                         main_cfg.title = format!("CXL Coop Analyzer QA {}", std::process::id());
                     }
-                    let initial = startup_ui::load(&sidecar::app_data_dir().join("Settings.json"));
+                    let initial = startup_ui::load(
+                        &sidecar::app_data_dir().join("Settings.json"), sidecar_setup.telemetry.test_mode,
+                    );
+                    *state_setup.language.lock().unwrap() = initial["language"].as_str().unwrap_or("en").to_string();
                     if initial["dark_theme"] == false {
                         main_cfg.background_color = Some(tauri::window::Color(247, 247, 245, 255));
                     }

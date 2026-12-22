@@ -199,6 +199,13 @@ export const UI_ZH = {
 
   // Settings page
   "General": "常规",
+  "Check for new versions at startup": "启动时检查新版本",
+  "Update check hint": "只向 GitHub 查询最新版本号，不发送任何个人或设备信息。发现新版本时在左下角提示，不会自动下载。",
+  "Check now": "立即检查",
+  "Could not check. Try again later.": "检查失败，请稍后再试",
+  "You have the latest version ({version})": "已是最新版本（{version}）",
+  "Version {version} is available": "有新版本 {version}",
+  "Version {version} available": "有新版本 {version}",
   "Data upload": "数据上传",
   "Help improve CXL Coop Analyzer": "帮助改进 CXL Coop Analyzer",
   "Upload invitation": "你可以选择把下面两类数据发送给作者。两项都可以随时在「设置 → 常规」里关闭。",
@@ -332,7 +339,7 @@ const ZH_STATUS_TO_EN = {
 
 export class I18n {
   constructor() {
-    this.lang = "zh";
+    this.lang = "en";
     this.maps = {};
     this.mutators = {};
     this.aliases = {};
@@ -376,12 +383,13 @@ export class I18n {
   }
 
   setLang(code) {
-    this.lang = String(code || "zh").toLowerCase().startsWith("zh") ? "zh" : "en";
+    this.lang = code === "zh" ? "zh" : "en";
     document.documentElement.lang = this.lang === "zh" ? "zh-CN" : "en";
   }
 
   tr(key) {
     if (this.lang === "zh") return UI_ZH[key] || key;
+    if (key === "Update check hint") return "Only asks GitHub for the latest version number. No personal or device information is sent. A new version is shown at the lower left; nothing is downloaded automatically.";
     if (key === "Upload invitation") return "Choose what to share with the author. You can turn either option off at any time in Settings → General.";
     if (key === "Device upload details") return "Your OS version, screen resolution, computer model, app settings and StarCraft II account IDs and names, including past names. These help the author plan support for different devices.";
     if (key === "Match upload details") return "Maps, results, difficulty and both players’ account IDs, names, commanders and stats from past and new matches. These help build a searchable co-op database. Replay files and chat stay on your PC.";

@@ -104,7 +104,7 @@ def upload_to_aom(
             method="POST",
             headers={
                 "Content-Type": content_type,
-                "User-Agent": "CXLCoopAnalyzer/2026.12.20",
+                "User-Agent": "CXLCoopAnalyzer/2026.12.22",
             },
         )
         with urllib.request.urlopen(req, timeout=15.0) as resp:

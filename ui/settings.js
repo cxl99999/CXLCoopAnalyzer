@@ -222,7 +222,7 @@ export class SettingsController {
     setChk("set-auto-backfill", cfg.auto_backfill_kills !== false);
 
     // Language
-    setVal("set-language", cfg.language === "en" ? "en" : "zh");
+    setVal("set-language", cfg.language === "zh" ? "zh" : "en");
 
     // Overlay
     setVal("set-duration", cfg.duration ?? 60);
@@ -514,7 +514,7 @@ export class SettingsController {
       if (res && res.settings) {
         this.ctx.setSettings(res.settings);
         this.hotkeyStatuses = res.hotkey_statuses || [];
-        this.ctx.applyLanguage(res.settings.language || "zh");
+        this.ctx.applyLanguage(res.settings.language === "zh" ? "zh" : "en");
         this.ctx.applyTheme(res.settings.dark_theme !== false);
         this.ctx.applyColors(
           res.settings.color_player1 || "#00BB00",
@@ -580,9 +580,7 @@ export class SettingsController {
 
     // Language
     on("set-language", "change", (e) => {
-      const language = e.target.value;
-      this.ctx.applyLanguage(language);
-      this.ctx.saveSettingsPatch({ language });
+      this.ctx.chooseLanguage(e.target.value);
     });
 
     // Overlay
