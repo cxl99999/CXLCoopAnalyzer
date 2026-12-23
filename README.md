@@ -4,7 +4,7 @@
 
 StarCraft II Co-op Missions replay analyzer and in-game post-match overlay. Forked from Maguro's SCO v2.48 (GPL-3.0); the Brutal+ seed reconstruction algorithm is provided by bbx.
 
-Current version: **2026.12.22.4**
+Current version: **2026.12.23**
 
 ## What changed from the original SCO?
 
@@ -141,6 +141,8 @@ By default, the app checks for a new version at startup and reuses a successful 
 
 The **Feedback** page in the sidebar sends a message to the author. Pick a type and the area it is about, write your message, and optionally leave a way to reply.
 
+You can add up to three screenshots: choose picture files, or press Ctrl+V on the page to paste one (Win+Shift+S captures part of the screen). The app makes each picture smaller on your PC first (longest side 1920 px, at most 300 KB) and sends only that copy. A screenshot reaches the author exactly as it looks, so check that it shows nothing you would rather keep to yourself.
+
 Nothing is sent until you press **Send**. Each message goes to `https://api.cxlcoop.com` with the app version, the interface language and a random number used only to limit repeat submissions. This number is not the upload installation ID. With **Attach device details** ticked, the message also carries your Windows and WebView2 versions, screen resolution and scaling, computer model, processor, graphics card and memory size. Open **See what is attached** to read them first. Replay files, logs, player names and account IDs are never attached. The service records a country or region code and does not store your IP address.
 
 If the service cannot take a message right away, for example when you are offline, the app keeps it in `feedback_outbox.json` in its data folder and sends it later by itself. It holds up to 20 messages, each for at most 14 days.
@@ -189,6 +191,12 @@ You can manage uploads under **Settings → General → Data upload**.
 - Choose **Stop uploading and delete my data** and confirm. Both uploads stop immediately. If the service is unavailable, the app retries the deletion later. Once complete, the app clears the installation ID and key. Matches and accounts that other uploads still reference may remain.
 
 ## Changelog
+
+### 2026.12.23
+
+- **Players** has one row per game account. A player who changed their name is one row again, with the earlier names listed underneath; two accounts that share a name are two rows.
+- The **You** tag follows the account, not the name, so a partner is no longer tagged because of a name. An account this PC found by itself can now be taken out with **Not my account**, and put back with **Mark as my account**.
+- **Feedback** accepts up to three screenshots, from files or pasted with Ctrl+V. They are made smaller on your PC before sending.
 
 ### 2026.12.22.4
 
@@ -274,7 +282,7 @@ The lower left now shows a link when a newer release is available. You can check
 
 ## License & Credits
 
-- Licensed under the **GNU General Public License v3.0** (see `LICENSE`). Complete corresponding source code: https://github.com/cxl99999/CXLCoopAnalyzer (tag `v2026.12.22.4` for this release).
+- Licensed under the **GNU General Public License v3.0** (see `LICENSE`). Complete corresponding source code: https://github.com/cxl99999/CXLCoopAnalyzer (tag `v2026.12.23` for this release).
 - Forked from **Maguro's StarCraft II Coop Overlay (SCO) v2.48**: https://github.com/FluffyMaguro/SC2_Coop_Overlay
 - Brutal+ replay seed reconstruction algorithm provided by **bbx**.
 - Full third-party notices in `THIRD_PARTY_NOTICES.txt`.

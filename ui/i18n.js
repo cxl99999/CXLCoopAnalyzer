@@ -188,8 +188,10 @@ export const UI_ZH = {
   "With notes only": "仅看有备注",
   "You": "本人",
   "Mark as my account": "标记为我的账号",
-  "Unmark": "取消标记",
-  "Applies to all accounts listed below.": "适用于下方列出的所有账号。",
+  "Not my account": "不是我的账号",
+  "Earlier names": "曾用名",
+  "Earlier name": "曾用名",
+  "Current name": "当前名字",
   "Last played": "最近对局",
   "#1 Com": "最常用指挥官",
   "Player note": "玩家备注",
@@ -230,8 +232,17 @@ export const UI_ZH = {
   "Attach device details": "附带设备信息",
   "Feedback device hint": "Windows 版本、WebView2 版本、屏幕分辨率和缩放、电脑型号、处理器、显卡和内存大小，方便作者复现问题。",
   "See what is attached": "查看附带的内容",
-  "Feedback privacy": "只有点「发送」时才会发到作者的服务器（api.cxlcoop.com），同时带上程序版本、界面语言和一个只用来限制重复提交的随机编号。不附带录像、日志、玩家名和账号 ID。请不要填写密码。",
+  "Feedback privacy": "只有点「发送」时才会发到作者的服务器（api.cxlcoop.com），同时带上程序版本、界面语言和一个只用来限制重复提交的随机编号。除了你自己添加的截图，不附带录像、日志、玩家名和账号 ID。请不要填写密码。",
   "Send feedback": "发送",
+  "Screenshots (optional)": "截图（可选）",
+  "Add screenshot": "添加截图",
+  "Feedback screenshots hint": "最多 3 张。可以选图片文件，也可以在这个页面按 Ctrl+V 粘贴截图（按 Win+Shift+S 可以截取屏幕的一块）。图片先在本机缩小再发送，画面内容原样发给作者，请确认里面没有你不想让别人看到的信息。",
+  "At most 3 screenshots.": "最多添加 3 张截图。",
+  "Only PNG, JPG, WebP or BMP pictures can be added.": "只能添加 PNG、JPG、WebP 或 BMP 图片。",
+  "Could not read that picture.": "这张图片读不了，换一张试试。",
+  "Reading picture…": "正在处理图片…",
+  "Remove screenshot": "移除这张截图",
+  "Attached screenshot": "截图",
   "Sending…": "正在发送…",
   "Sent. Thank you!": "已发送，谢谢！",
   "Could not send. Check your connection and try again. Your text is still here.": "发送失败，请检查网络后重试。已填写的内容还在。",
@@ -451,7 +462,8 @@ export class I18n {
     if (key === "Feedback message placeholder") return "What happened, or what would you like? For a problem, say what you did and what you expected.";
     if (key === "Feedback contact placeholder") return "Email, QQ or any way the author can reply";
     if (key === "Feedback device hint") return "Windows version, WebView2 version, screen resolution and scaling, computer model, processor, graphics card and memory size. This helps the author reproduce problems.";
-    if (key === "Feedback privacy") return "Sent to the author's server (api.cxlcoop.com) only when you press Send, along with the app version, the interface language and a random number used only to limit repeat submissions. Replay files, logs, player names and account IDs are not attached. Please do not include passwords.";
+    if (key === "Feedback privacy") return "Sent to the author's server (api.cxlcoop.com) only when you press Send, along with the app version, the interface language and a random number used only to limit repeat submissions. Apart from screenshots you add yourself, replay files, logs, player names and account IDs are not attached. Please do not include passwords.";
+    if (key === "Feedback screenshots hint") return "Up to 3. Choose picture files, or press Ctrl+V on this page to paste a screenshot (Win+Shift+S captures part of the screen). Pictures are made smaller on this PC before sending and reach the author as they are, so check that they show nothing you would rather keep to yourself.";
     if (key === "Send feedback") return "Send";
     if (key === "Upload invitation") return "Choose what to share with the author. You can turn either option off at any time in Settings → General.";
     if (key === "Device upload details") return "Your OS version, screen resolution, computer model, app settings and StarCraft II account IDs and names, including past names. These help the author plan support for different devices.";

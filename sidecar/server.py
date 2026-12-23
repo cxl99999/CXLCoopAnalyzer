@@ -154,6 +154,7 @@ SAFE_SETTINGS_KEYS = {
     "show_ally_level",
     "ally_card_details",
     "own_handles",
+    "not_own_handles",
     "fast_expand",
     "show_mutator_details",
     "hide_overlay_masteries",
@@ -216,6 +217,7 @@ DEFAULT_SETTINGS = {
     "show_ally_level": True,
     "ally_card_details": False,
     "own_handles": [],
+    "not_own_handles": [],
     "fast_expand": False,
     "show_mutator_details": False,
     "hide_overlay_masteries": False,
@@ -318,7 +320,7 @@ def bootstrap_data_dir(data_dir: Path, allow_import: bool = True) -> dict:
                         raise RuntimeError(f"Backup SHA-256 verification failed for {rel}")
                     total_bytes += src.stat().st_size
                 info = {
-                    "version": "2026.12.22.4",
+                    "version": "2026.12.23",
                     "backed_up": True,
                     "backup_dir": str(bk_dir),
                     "timestamp": ts,
@@ -330,7 +332,7 @@ def bootstrap_data_dir(data_dir: Path, allow_import: bool = True) -> dict:
             else:
                 data_dir.mkdir(parents=True, exist_ok=True)
                 info = {
-                    "version": "2026.12.22.4",
+                    "version": "2026.12.23",
                     "backed_up": False,
                     "reason": "fresh_install",
                     "timestamp": time.strftime("%Y%m%d_%H%M%S", time.localtime()),
@@ -342,7 +344,7 @@ def bootstrap_data_dir(data_dir: Path, allow_import: bool = True) -> dict:
         else:
             data_dir.mkdir(parents=True, exist_ok=True)
             info = {
-                "version": "2026.12.22.4",
+                "version": "2026.12.23",
                 "backed_up": False,
                 "reason": "fresh_install",
                 "timestamp": time.strftime("%Y%m%d_%H%M%S", time.localtime()),
@@ -1412,6 +1414,7 @@ class SidecarEngine:
             except (OSError, ValueError):
                 self._append_log("Could not persist language preference migration")
         cfg["own_handles"] = _own_handles(cfg.get("own_handles"))
+        cfg["not_own_handles"] = _own_handles(cfg.get("not_own_handles"))
         telemetry.normalize(cfg)
         cfg["update_check"] = cfg["update_check"] is True
         ss = cfg.get("screenshot_folder")
@@ -1460,7 +1463,7 @@ class SidecarEngine:
                         cur = dict(self.settings.get("twitchbot") or DEFAULT_TWITCHBOT_CONFIG)
                         cur.update(v)
                         self.settings["twitchbot"] = cur
-                    elif k == "own_handles":
+                    elif k in ("own_handles", "not_own_handles"):
                         self.settings[k] = _own_handles(v)
                     elif k == "player_notes" and isinstance(v, dict):
                         self.settings["player_notes"] = {
@@ -1485,7 +1488,7 @@ class SidecarEngine:
             if "auto_backfill_kills" in (patch or {}):
                 self.backfill.set_enabled(bool(self.settings.get("auto_backfill_kills", True)))
 
-            identity_changed = any(self.settings.get(k) != previous.get(k) for k in ("main_names", "own_handles"))
+            identity_changed = any(self.settings.get(k) != previous.get(k) for k in ("main_names", "own_handles", "not_own_handles"))
             if identity_changed:
                 self.upload.snapshots.pop("device", None)
             if account_changed and self.monitor.started and not os.environ.get("CXL_WV2_WATCH_DIR", "").strip():
@@ -1509,6 +1512,7 @@ class SidecarEngine:
             cfg["screenshot_folder"] = str(default_desktop_dir())
             cfg["player_notes"] = preserved_notes
             cfg["own_handles"] = list(self.settings.get("own_handles") or [])
+            cfg["not_own_handles"] = list(self.settings.get("not_own_handles") or [])
             cfg["account_folder"] = preserved_acc
             for key in ("language", "language_chosen", "quick_start_shown"):
                 cfg[key] = self.settings.get(key, DEFAULT_SETTINGS[key])
@@ -2080,7 +2084,11 @@ class SidecarEngine:
         a = self.analysis
         if refresh_accounts:
             marked = set(self.settings.get("own_handles") or ())
-            if marked:
+            # Accounts the user said are not theirs, although this PC has a folder for them.
+            excluded = set(self.settings.get("not_own_handles") or ()) - marked
+            if excluded:
+                a.refresh_local_accounts(self.store.root, marked, excluded)
+            elif marked:
                 a.refresh_local_accounts(self.store.root, marked)
             else:
                 a.refresh_local_accounts(self.store.root)
@@ -2862,72 +2870,35 @@ class SidecarEngine:
     def get_players(self) -> dict:
         self._ensure_loaded()
         from SCOFunctions.HelperFunctions import get_region, get_time_difference
+        import player_rows
 
         with self.lock:
-            wr_data = self.analysis.calculate_player_winrate_data() or {}
-            main_names = set(self.analysis.main_names or set())
-            main_handles = set(self.analysis.main_handles)
-            marked = set(self.settings.get("own_handles") or ())
-            notes = dict(self.settings.get("player_notes") or {})
+            rows = player_rows.build(
+                self.analysis.ReplayData,
+                self.analysis.main_handles,
+                self.analysis.main_names or (),
+                self.settings.get("own_handles") or (),
+                dict(self.settings.get("player_notes") or {}),
+            )
+            notes = self.settings.get("player_notes") or {}
+            notes_count = sum(1 for v in notes.values() if isinstance(v, str) and v.strip())
 
-        players_out = []
-        for idx, (pname, pdata) in enumerate(wr_data.items(), start=1):
-            tot = pdata.get("total") or [0, 0, 0, "", 0, 0, ""]
-            w = int(tot[0] or 0)
-            l = int(tot[1] or 0)
-            total_games = w + l
-            handles_out = []
-            for h, hdata in pdata.items():
-                if h == "total":
-                    continue
-                hw = int(hdata[0] or 0)
-                hl = int(hdata[1] or 0)
-                ht = hw + hl
-                h_date = str(hdata[6] or "")
-                handles_out.append({
-                    "handle": str(h),
-                    "region": get_region(str(h)),
-                    "wins": hw,
-                    "losses": hl,
-                    "total": ht,
-                    "winrate": (hw / ht) if ht else 0.0,
-                    "apm": float(hdata[2] or 0.0),
-                    "commander": str(hdata[3] or ""),
-                    "frequency": float(hdata[4] or 0.0),
-                    "kills": float(hdata[5] or 0.0),
-                    "last_date": h_date,
-                    "last_ago": get_time_difference(h_date),
-                })
-            handles_out.sort(key=lambda x: x["last_date"], reverse=True)
-            handles = set(_own_handles(list(pdata)))
-            last_date = str(tot[6] or "")
-            players_out.append({
-                "index": idx,
-                "name": str(pname),
-                "is_main": pname in main_names or bool(handles & main_handles),
-                "marked_own": bool(handles) and handles <= marked,
-                "wins": w,
-                "losses": l,
-                "total": total_games,
-                "winrate": (w / total_games) if total_games else 0.0,
-                "apm": float(tot[2] or 0.0),
-                "commander": str(tot[3] or ""),
-                "frequency": float(tot[4] or 0.0),
-                "kills": float(tot[5] or 0.0),
-                "last_date": last_date,
-                "last_ago": get_time_difference(last_date),
-                "note": str(notes.get(pname, "") or ""),
-                "handles": handles_out,
-            })
+        for row in rows:
+            row["region"] = get_region(row["handle"]) if row["handle"] else ""
+            row["last_ago"] = get_time_difference(row["last_date"])
+            for item in row["names"]:
+                item["last_ago"] = get_time_difference(item["last_date"])
+            # One entry: the account this row stands for. Kept as a list for older callers.
+            row["handles"] = [{"handle": row["handle"], "region": row["region"]}] if row["handle"] else []
 
         return {
-            "players": players_out,
-            "total": len(players_out),
-            "notes_count": sum(1 for v in notes.values() if isinstance(v, str) and v.strip()),
+            "players": rows,
+            "total": len(rows),
+            "notes_count": notes_count,
             "player_notes_migrated": int(self.import_info.get("player_notes_migrated", 0)),
         }
 
-    def save_player_note(self, player: str, note: str) -> dict:
+    def save_player_note(self, player: str, note: str, handle: str = "") -> dict:
         if not player or not isinstance(player, str):
             raise ValueError("Invalid player name")
         cleaned = str(note or "").strip()
@@ -2937,6 +2908,12 @@ class SidecarEngine:
                 notes[player] = cleaned
             else:
                 notes.pop(player, None)
+            if handle and isinstance(handle, str):
+                # The row shows a note written under an earlier name of this account. Once the
+                # row is edited, the current name holds the note and the old copies go away.
+                import player_rows
+                for old in player_rows.exclusive_names(self.analysis.ReplayData, handle) - {player}:
+                    notes.pop(old, None)
             previous = self.settings["player_notes"]
             self.settings["player_notes"] = notes
             try:
@@ -3002,7 +2979,7 @@ class SidecarEngine:
         if method == "get_players":
             return self.get_players()
         if method == "save_player_note":
-            return self.save_player_note(params.get("player", ""), params.get("note", ""))
+            return self.save_player_note(params.get("player", ""), params.get("note", ""), params.get("handle", ""))
         if method == "dump_replay_data":
             return self.dump_replay_data()
         if method == "full_analysis":

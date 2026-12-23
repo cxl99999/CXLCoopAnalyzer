@@ -5,7 +5,12 @@ identifier is a random number kept for this purpose, so the service can limit re
 
 A message the service cannot take right now (no connection, a busy day on the service) is kept
 in a small local outbox and sent again later without bothering the user.
+
+Screenshots are only the pictures the user added to the form. The page shrinks them first; here
+they are checked again and passed on unchanged.
 """
+import base64
+import binascii
 import json
 import os
 import re
@@ -24,6 +29,12 @@ CATEGORIES = ("overlay", "ally_card", "brutal_plus", "games", "statistics", "wee
 # The service accepts 4000 UTF-16 units. The form stops at 2000, which also covers non-BMP text.
 MAX_MESSAGE = 2000
 MAX_CONTACT = 200
+MAX_IMAGES = 3
+# The page aims for 300 KB a picture; the service refuses anything above 400 KB.
+MAX_IMAGE_BYTES = 400 * 1024
+IMAGE_TIMEOUT = 60  # seconds for a request that carries screenshots (10 without)
+# base64 characters of all screenshots waiting in the outbox together
+OUTBOX_IMAGE_CHARS = 8 * 1024 * 1024
 CLIENT_ID = re.compile(r"[0-9a-f]{32}", re.ASCII)
 
 OUTBOX_FILE = "feedback_outbox.json"
@@ -54,6 +65,32 @@ def _fields(kind, category, message, contact):
     return message, contact
 
 
+def _picture(raw):
+    return (raw[:3] == b"\xff\xd8\xff" or raw[:8] == b"\x89PNG\r\n\x1a\n"
+            or (raw[:4] == b"RIFF" and raw[8:12] == b"WEBP"))
+
+
+def images(value):
+    """Check the screenshots of a form or of a queued body. Accepts base64 strings or {"data": ...}."""
+    if value is None:
+        return []
+    if not isinstance(value, list) or len(value) > MAX_IMAGES:
+        raise ValueError("images")
+    out = []
+    for item in value:
+        data = item.get("data") if isinstance(item, dict) else item
+        if not isinstance(data, str) or not data or len(data) > (MAX_IMAGE_BYTES + 2) // 3 * 4:
+            raise ValueError("images")
+        try:
+            raw = base64.b64decode(data, validate=True)
+        except (binascii.Error, ValueError):
+            raise ValueError("images") from None
+        if not raw or len(raw) > MAX_IMAGE_BYTES or not _picture(raw):
+            raise ValueError("images")
+        out.append({"data": data})
+    return out
+
+
 def build(form, client_id, language, hardware):
     """Validate the form and return the request body. Raises ValueError naming the bad field."""
     if not isinstance(form, dict):
@@ -68,6 +105,9 @@ def build(form, client_id, language, hardware):
         details = context(hardware)
         if details:
             body["context"] = details
+    pictures = images(form.get("images"))
+    if pictures:
+        body["images"] = pictures
     return body
 
 
@@ -89,7 +129,14 @@ def stored(body):
     details = context(body.get("context"))
     if details:
         out["context"] = details
+    pictures = images(body.get("images"))
+    if pictures:
+        out["images"] = pictures
     return out
+
+
+def _image_chars(body):
+    return sum(len(item["data"]) for item in body.get("images", ()))
 
 
 class Sender:
@@ -190,6 +237,12 @@ class Sender:
                     cfg["feedback_client_id"] = client_id
                     self.engine._write_settings_locked()
                 body = build(form, client_id, cfg.get("language"), hardware)
+            with self.guard:
+                # Screenshots make queued messages large; keep the outbox file small.
+                waiting = sum(_image_chars(item["body"]) for item in self.items)
+                if waiting and waiting + _image_chars(body) > OUTBOX_IMAGE_CHARS:
+                    self.busy.release()
+                    return {"ok": False, "error": "full"}
         except ValueError as exc:
             self.busy.release()
             return {"ok": False, "error": "invalid", "field": str(exc)}
@@ -203,9 +256,12 @@ class Sender:
         """Returns "sent", "rejected" or the number of seconds to wait before trying again."""
         raw = json.dumps(body, ensure_ascii=False, allow_nan=False).encode("utf-8")
         try:
-            code, reply = telemetry.post(target, "feedback", raw, lambda: True)
+            if body.get("images"):
+                code, reply = telemetry.post(target, "feedback", raw, lambda: True, timeout=IMAGE_TIMEOUT)
+            else:
+                code, reply = telemetry.post(target, "feedback", raw, lambda: True)
         except Exception as exc:
-            # Never log the body: it holds the user's own words and contact.
+            # Never log the body: it holds the user's own words, contact and screenshots.
             self.engine._append_log("[feedback] " + type(exc).__name__)
             return self._backoff()
         self.engine._append_log(f"[feedback] HTTP {code}")

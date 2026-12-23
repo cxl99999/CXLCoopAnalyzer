@@ -1,5 +1,6 @@
-// P2-M4 Players Page Controller — sortable player winrate table, expandable per-handle rows,
-// inline note editing saved to dev Settings.json, strict privacy masking for screenshots.
+// P2-M4 Players Page Controller — sortable player winrate table, one row per game account
+// (handle) with its earlier names underneath, inline note editing saved to Settings.json,
+// strict privacy masking for screenshots.
 
 function esc(str) {
   return String(str == null ? "" : str)
@@ -56,7 +57,7 @@ export class PlayersController {
     window.cxlPlayersExpandIndex = (idx) => {
       const list = this.getFilteredPlayers();
       if (list[idx]) {
-        this.expanded.add(list[idx].name);
+        this.expanded.add(list[idx].key);
         this.render();
       }
     };
@@ -82,7 +83,10 @@ export class PlayersController {
       } while (revision !== this.revision);
       this.players = Array.isArray(res.players) ? res.players : [];
       for (const p of this.players) {
-        const edit = this.pendingNotes.get(p.name);
+        // Rows are keyed by handle. Two accounts may share a name, one account may have several.
+        p.key = p.key || p.name;
+        p.names = Array.isArray(p.names) ? p.names : [];
+        const edit = this.pendingNotes.get(p.key);
         if (edit) p.note = edit.value;
       }
       this.total = Number(res.total || this.players.length || 0);
@@ -149,7 +153,7 @@ export class PlayersController {
       if (q) {
         const hay = masked
           ? `${this._displayName(p)} ${this._displayNote(p)} ${p.commander} ${i18n.term(p.commander)}`.toLowerCase()
-          : `${p.name} ${p.note || ""} ${p.commander} ${i18n.term(p.commander)} ${(p.handles || []).map((h) => h.handle).join(" ")}`.toLowerCase();
+          : `${p.name} ${p.names.map((n) => n.name).join(" ")} ${p.note || ""} ${p.commander} ${i18n.term(p.commander)} ${p.handle || ""}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -192,36 +196,40 @@ export class PlayersController {
     this.render();
   }
 
-  async _commitNote(playerName, newValue, statusEl) {
+  async _commitNote(key, newValue, statusEl) {
     const { invoke, i18n, showToast } = this.ctx;
-    const item = this.players.find((p) => p.name === playerName);
+    const item = this.players.find((p) => p.key === key);
     const cleaned = String(newValue || "").trim();
     if (!item || (item.note || "") === cleaned) return;
+    // Notes are stored under the player's name; the handle lets the app move a note that was
+    // written under an earlier name of the same account.
+    const playerName = item.name;
+    const handle = item.handle || null;
     // Blur fires before the next click can rebuild the table. Keep the latest
     // value visible and serialize saves for the same player.
     const previous = item.note || "";
     item.note = cleaned;
-    const pending = this.pendingNotes.get(playerName);
+    const pending = this.pendingNotes.get(key);
     if (pending) {
       pending.value = cleaned;
       return;
     }
 
     const edit = { saved: previous, value: cleaned };
-    this.pendingNotes.set(playerName, edit);
+    this.pendingNotes.set(key, edit);
     try {
       while (edit.value !== edit.saved) {
         const note = edit.value;
         let res;
         try {
-          res = await invoke("sidecar_save_player_note", { player: playerName, note });
+          res = await invoke("sidecar_save_player_note", { player: playerName, note, handle });
         } catch (e) {
           if (edit.value !== note) continue;
-          const current = this.players.find((p) => p.name === playerName);
+          const current = this.players.find((p) => p.key === key);
           if (current) current.note = edit.saved;
           // Don't destroy a newer draft or the focus in another note field.
           for (const input of document.querySelectorAll("input.pl-note-input")) {
-            if (input.dataset.notePlayer === playerName && !input.readOnly && input.value.trim() === note) {
+            if (input.dataset.notePlayer === key && !input.readOnly && input.value.trim() === note) {
               input.value = edit.saved;
             }
           }
@@ -229,6 +237,10 @@ export class PlayersController {
           return;
         }
         edit.saved = note;
+        // Another account with the same name shows the same note.
+        for (const other of this.players) {
+          if (other.key !== key && other.name === playerName && !this.pendingNotes.has(other.key)) other.note = note;
+        }
         this.revision++;
         this.notesCount = Number(res.notes_count || 0);
         this._updateMeta();
@@ -239,21 +251,27 @@ export class PlayersController {
         setTimeout(() => statusEl.classList.remove("show"), 1400);
       }
     } finally {
-      this.pendingNotes.delete(playerName);
+      this.pendingNotes.delete(key);
     }
   }
 
+  // "Mine" and "not mine" are both explicit choices, so an account this PC has a folder for
+  // (a friend who once signed in here) can be taken out as well.
   async _toggleOwn(player) {
-    if (this.savingOwnHandles) return;
-    const own = new Set(this.ctx.getSettings().own_handles || []);
-    for (const { handle } of player.handles) {
-      if (!handle) continue;
-      if (player.marked_own) own.delete(handle);
-      else own.add(handle);
+    if (this.savingOwnHandles || !player.handle) return;
+    const settings = this.ctx.getSettings();
+    const own = new Set(settings.own_handles || []);
+    const notOwn = new Set(settings.not_own_handles || []);
+    if (player.is_main) {
+      own.delete(player.handle);
+      notOwn.add(player.handle);
+    } else {
+      own.add(player.handle);
+      notOwn.delete(player.handle);
     }
     this.savingOwnHandles = true;
     try {
-      const saved = await this.ctx.saveSettingsPatch({ own_handles: [...own] });
+      const saved = await this.ctx.saveSettingsPatch({ own_handles: [...own], not_own_handles: [...notOwn] });
       if (!saved) return;
       this.revision++;
       await this.ctx.onOwnHandlesChanged();
@@ -300,7 +318,7 @@ export class PlayersController {
 
     const trChunks = [];
     for (const p of rows) {
-      const isExp = this.expanded.has(p.name);
+      const isExp = this.expanded.has(p.key);
       const dispName = this._displayName(p);
       const dispNote = this._displayNote(p);
       const wrPct = Math.round(p.winrate * 100);
@@ -312,18 +330,19 @@ export class PlayersController {
       const agoText = p.last_ago ? i18n.formatAgo(p.last_ago) : "";
       const nameTip = agoText ? `${i18n.tr("Last played")}: ${agoText}` : "";
       const mainTag = p.is_main ? `<span class="pl-main-tag">${esc(i18n.tr("You"))}</span>` : "";
-      const handleCountTag =
-        (p.handles || []).length > 1
-          ? `<span class="pl-handle-cnt num">${p.handles.length}</span>`
-          : "";
+      const earlier = p.names.slice(1);
+      const earlierTip = masked ? "" : earlier.map((n) => n.name).join(", ");
+      const nameCountTag = earlier.length
+        ? `<span class="pl-handle-cnt num" title="${esc(`${i18n.tr("Earlier names")}: ${earlierTip}`)}">${p.names.length}</span>`
+        : "";
 
       trChunks.push(`
-        <tr class="pl-row ${isExp ? "expanded" : ""}" data-pl-name="${esc(p.name)}">
+        <tr class="pl-row ${isExp ? "expanded" : ""}" data-pl-key="${esc(p.key)}">
           <td class="pl-name-cell" title="${esc(nameTip)}">
             <div class="pl-name-wrap">
               <span class="pl-chev">${isExp ? "▾" : "▸"}</span>
               <span class="pl-name">${esc(dispName)}</span>
-              ${mainTag}${handleCountTag}
+              ${mainTag}${nameCountTag}
             </div>
           </td>
           <td class="num center">${p.wins}</td>
@@ -335,42 +354,48 @@ export class PlayersController {
           <td class="num center">${freqText}</td>
           <td class="pl-note-cell">
             <div class="pl-note-wrap">
-              <input class="pl-note-input" type="text" data-note-player="${esc(p.name)}"
+              <input class="pl-note-input" type="text" data-note-player="${esc(p.key)}"
                      value="${esc(dispNote)}" placeholder="${esc(i18n.tr("Add note…"))}" ${masked ? "readonly" : ""} />
               <span class="pl-saved-tag"></span>
             </div>
           </td>
         </tr>`);
 
-      if (isExp && Array.isArray(p.handles)) {
-        if (p.handles.some(h => h.handle)) {
-          const action = i18n.tr(p.marked_own ? "Unmark" : "Mark as my account");
+      if (isExp) {
+        const statCells = (row) => `
+              <td class="num center">${row.wins}</td>
+              <td class="num center">${row.losses}</td>
+              <td class="num center">${Math.round(row.winrate * 100)}%</td>
+              <td class="num center">${Math.round(row.apm)}</td>
+              <td class="num center">${Math.round(row.kills * 100)}%</td>
+              <td class="center">${esc(row.commander ? i18n.term(row.commander) : "—")}</td>
+              <td class="num center">${row.commander ? `${Math.round(row.frequency * 100)}%` : "—"}</td>
+              <td class="pl-sub-ago muted">${row.last_ago ? `${esc(i18n.tr("Last played"))}: ${esc(i18n.formatAgo(row.last_ago))}` : ""}</td>`;
+        if (p.handle) {
+          const action = i18n.tr(p.is_main ? "Not my account" : "Mark as my account");
           trChunks.push(`
             <tr class="pl-sub-row">
               <td colspan="9">
-                <button type="button" class="btn compact-btn" data-own-player="${esc(p.name)}" ${this.ctx.canMarkOwn() ? "" : "disabled"}>${esc(action)}</button>
-                ${p.handles.length > 1 ? esc(i18n.tr("Applies to all accounts listed below.")) : ""}
+                <button type="button" class="btn compact-btn" data-own-player="${esc(p.key)}" ${this.ctx.canMarkOwn() ? "" : "disabled"}>${esc(action)}</button>
               </td>
             </tr>`);
-        }
-        p.handles.forEach((h, hIdx) => {
-          const hLabel = this._displayHandle(h, p.index, hIdx + 1);
-          const hAgo = h.last_ago ? i18n.formatAgo(h.last_ago) : "";
-          const hCmd = h.commander ? i18n.term(h.commander) : "—";
-          const hFreq = h.commander ? `${Math.round(h.frequency * 100)}%` : "—";
+          const hLabel = this._displayHandle({ handle: p.handle, region: p.region }, p.index, 1);
           trChunks.push(`
             <tr class="pl-sub-row">
-              <td class="pl-sub-handle num">${esc(hLabel)}</td>
-              <td class="num center">${h.wins}</td>
-              <td class="num center">${h.losses}</td>
-              <td class="num center">${Math.round(h.winrate * 100)}%</td>
-              <td class="num center">${Math.round(h.apm)}</td>
-              <td class="num center">${Math.round(h.kills * 100)}%</td>
-              <td class="center">${esc(hCmd)}</td>
-              <td class="num center">${hFreq}</td>
-              <td class="pl-sub-ago muted">${hAgo ? `${esc(i18n.tr("Last played"))}: ${esc(hAgo)}` : ""}</td>
+              <td class="pl-sub-handle num">${esc(hLabel)}</td>${statCells(p)}
             </tr>`);
-        });
+        }
+        // One account, several names: the player renamed. Each name keeps its own numbers.
+        if (p.names.length > 1) {
+          p.names.forEach((n, nIdx) => {
+            const label = i18n.tr(nIdx === 0 ? "Current name" : "Earlier name");
+            const shown = masked ? `#${nIdx + 1}` : n.name;
+            trChunks.push(`
+            <tr class="pl-sub-row">
+              <td class="pl-sub-handle">${esc(label)}: <span class="pl-sub-name">${esc(shown)}</span></td>${statCells(n)}
+            </tr>`);
+          });
+        }
       }
     }
 
@@ -398,14 +423,14 @@ export class PlayersController {
       });
     });
 
-    host.querySelectorAll("tr.pl-row[data-pl-name]").forEach((tr) => {
+    host.querySelectorAll("tr.pl-row[data-pl-key]").forEach((tr) => {
       tr.addEventListener("click", (ev) => {
         if (ev.target.closest("input")) return;
-        const pname = tr.dataset.plName;
-        if (this.expanded.has(pname)) {
-          this.expanded.delete(pname);
+        const key = tr.dataset.plKey;
+        if (this.expanded.has(key)) {
+          this.expanded.delete(key);
         } else {
-          this.expanded.add(pname);
+          this.expanded.add(key);
         }
         this.render();
       });
@@ -413,7 +438,7 @@ export class PlayersController {
 
     host.querySelectorAll("button[data-own-player]").forEach((button) => {
       button.addEventListener("click", async () => {
-        const player = this.players.find(p => p.name === button.dataset.ownPlayer);
+        const player = this.players.find(p => p.key === button.dataset.ownPlayer);
         if (!player) return;
         button.disabled = true;
         try {
@@ -425,7 +450,7 @@ export class PlayersController {
     });
 
     host.querySelectorAll("input.pl-note-input").forEach((inp) => {
-      const pname = inp.dataset.notePlayer;
+      const key = inp.dataset.notePlayer;
       const tag = inp.parentElement?.querySelector(".pl-saved-tag");
       inp.addEventListener("click", (ev) => ev.stopPropagation());
       inp.addEventListener("keydown", (ev) => {
@@ -436,7 +461,7 @@ export class PlayersController {
       });
       inp.addEventListener("blur", () => {
         if (masked) return;
-        this._commitNote(pname, inp.value, tag);
+        this._commitNote(key, inp.value, tag);
       });
     });
   }

@@ -1207,10 +1207,14 @@ async fn sidecar_save_player_note(
     sidecar_mgr: tauri::State<'_, Arc<sidecar::SidecarManager>>,
     player: String,
     note: String,
+    handle: Option<String>,
 ) -> Result<Value, String> {
     let sc = Arc::clone(sidecar_mgr.inner());
     tauri::async_runtime::spawn_blocking(move || {
-        sc.call("save_player_note", json!({ "player": player, "note": note }))
+        sc.call(
+            "save_player_note",
+            json!({ "player": player, "note": note, "handle": handle.unwrap_or_default() }),
+        )
     })
     .await
     .map_err(|e| e.to_string())?
@@ -2164,7 +2168,7 @@ fn setup_tray(app: &AppHandle, state: Arc<OverlayState>, sidecar_mgr: Arc<sideca
 
     let mut tray_builder = TrayIconBuilder::with_id("cxl_coop_tray")
         .menu(&menu)
-        .tooltip("CXL Coop Analyzer · 2026.12.22.4");
+        .tooltip("CXL Coop Analyzer · 2026.12.23");
     if let Some(icon) = app.default_window_icon() {
         tray_builder = tray_builder.icon(icon.clone());
     }

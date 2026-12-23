@@ -973,11 +973,11 @@ class mass_replay_analysis:
         self.update_name_handle_dict()
         return True
 
-    def refresh_local_accounts(self, account_folder, marked=()):
+    def refresh_local_accounts(self, account_folder, marked=(), excluded=()):
         """Use every owner alias for live recognition and the newest for display."""
         from ally_summary import local_accounts
         self.main_handles, self.main_names, self.name_handle_dict = local_accounts(
-            self.ReplayDataAll, account_folder, marked)
+            self.ReplayDataAll, account_folder, marked, excluded)
 
     def update_name_handle_dict(self):
         """ Udpates disctionary of names and handles 

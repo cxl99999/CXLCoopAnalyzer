@@ -36,9 +36,14 @@ METRICS = ("army8", "kill_share", "apm", *EXTRA)
 ACCOUNT_HANDLE = re.compile(r"\d+-S2-\d+-\d+", re.IGNORECASE)
 
 
-def local_accounts(records, account_folder=None, marked=()):
-    """Discover handles independently of the names seen in each owner's replay folder."""
+def local_accounts(records, account_folder=None, marked=(), excluded=()):
+    """Discover handles independently of the names seen in each owner's replay folder.
+
+    A folder for an account proves only that it once signed in on this PC, so the user can
+    name accounts that are not theirs (excluded). An explicit mark wins over an exclusion.
+    """
     handles, aliases, latest = set(marked), set(), {}
+    excluded = set(excluded) - handles
     if account_folder:
         for root, dirs, _ in os.walk(account_folder):
             folder = os.path.basename(root)
@@ -53,13 +58,13 @@ def local_accounts(records, account_folder=None, marked=()):
         handles.update(part for part in parts if ACCOUNT_HANDLE.fullmatch(part))
         for player in record.players[1:3]:
             handle, name = player.get("handle"), player.get("name")
-            if not handle or not name or (handle not in parts and handle not in marked):
+            if not handle or not name or handle in excluded or (handle not in parts and handle not in marked):
                 continue
             handles.add(handle)
             aliases.add(name)
             if handle not in latest or record.date > latest[handle][0]:
                 latest[handle] = (record.date, name)
-    return handles, aliases, {h: name for h, (_, name) in latest.items()}
+    return handles - excluded, aliases, {h: name for h, (_, name) in latest.items()}
 
 
 def live_partner(players, main_names):

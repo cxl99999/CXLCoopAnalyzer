@@ -79,7 +79,7 @@
       </div>
 
       <footer id="sidebar-footer">
-        <div id="footer-version" class="num">Version 2026.12.22.4</div>
+        <div id="footer-version" class="num">Version 2026.12.23</div>
         <a id="footer-homepage" data-url="https://cxlcoop.com">cxlcoop.com</a>
         <a id="footer-support" data-url="https://cxlcoop.com/#support" data-tr="Support me">Support me</a>
         <a id="footer-upstream" data-url="https://github.com/FluffyMaguro/SC2_Coop_Overlay" data-tr="Forked from Maguro's SCO">Forked from Maguro's SCO</a>
@@ -529,6 +529,16 @@
                 <label class="feedback-label" for="feedback-message" data-tr="Your feedback">Your feedback</label>
                 <textarea id="feedback-message" rows="8" maxlength="2000"></textarea>
                 <small id="feedback-count" class="field-hint num">0 / 2000</small>
+              </div>
+              <div class="feedback-field">
+                <span class="feedback-label" id="feedback-shots-label" data-tr="Screenshots (optional)">Screenshots (optional)</span>
+                <div id="feedback-shots" class="feedback-shots" role="group" aria-labelledby="feedback-shots-label" hidden></div>
+                <div class="field-row">
+                  <button id="feedback-add-shot" class="btn compact-btn" type="button" data-tr="Add screenshot">Add screenshot</button>
+                  <span id="feedback-shots-status" class="field-hint num" role="status"></span>
+                </div>
+                <input id="feedback-file" type="file" accept="image/png,image/jpeg,image/webp,image/bmp" multiple hidden />
+                <small class="field-hint" data-tr="Feedback screenshots hint"></small>
               </div>
               <div class="feedback-field">
                 <label class="feedback-label" for="feedback-contact" data-tr="Contact (optional)">Contact (optional)</label>

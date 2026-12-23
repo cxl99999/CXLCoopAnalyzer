@@ -53,7 +53,7 @@ class NoRedirect(request.HTTPRedirectHandler):
         return None
 
 
-def post(target, kind, raw, allowed):
+def post(target, kind, raw, allowed, timeout=10):
     url, local = target
     handlers = [NoRedirect()]
     if local:
@@ -66,7 +66,7 @@ def post(target, kind, raw, allowed):
     if not allowed():
         return None
     try:
-        response = opener.open(req, timeout=10)
+        response = opener.open(req, timeout=timeout)
     except error.HTTPError as exc:
         response = exc
     with response:
