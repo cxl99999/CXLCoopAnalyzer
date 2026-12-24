@@ -4,7 +4,7 @@
 
 星际争霸 II 合作任务录像分析与游戏内结算叠加层工具。基于 Maguro 的 SCO v2.48，采用 GPL-3.0 协议开源；残酷+ 随机种子复算算法由 bbx 提供。
 
-当前版本：**2026.12.23**
+当前版本：**2026.12.24**
 
 ## 和原版 SCO 相比改了什么
 
@@ -197,6 +197,12 @@ CXL Coop Analyzer 沿用 Maguro 的 SCO 2.48 的录像解析代码。结算叠�
 
 ## 更新说明
 
+### 2026.12.24
+
+- 系统工具 `reg.exe` 被禁用或拦截的电脑上，程序不会再误报找不到 WebView2 运行时，改为直接向 WebView2 查询。
+- 确实找不到 WebView2 时，提示框里会写出原因，截图发来就能排查。
+- 环境变量 `WEBVIEW2_BROWSER_EXECUTABLE_FOLDER` 指向的文件夹已经不存在时，程序会忽略它，不再因此打不开。
+
 ### 2026.12.23
 
 - 「玩家」页改成一个游戏账号一行。改过名字的玩家合回一行，曾用名列在展开行里；两个同名的不同账号各占一行。
@@ -287,7 +293,7 @@ CXL Coop Analyzer 沿用 Maguro 的 SCO 2.48 的录像解析代码。结算叠�
 
 ## 协议与致谢
 
-- 采用 **GNU General Public License v3.0** 协议（见 `LICENSE`）。完整源码：https://github.com/cxl99999/CXLCoopAnalyzer ，本版本对应 tag `v2026.12.23`。
+- 采用 **GNU General Public License v3.0** 协议（见 `LICENSE`）。完整源码：https://github.com/cxl99999/CXLCoopAnalyzer ，本版本对应 tag `v2026.12.24`。
 - 基于 **Maguro 的 StarCraft II Coop Overlay (SCO) v2.48**：https://github.com/FluffyMaguro/SC2_Coop_Overlay
 - 残酷+ 录像随机种子复算算法由 **bbx** 提供。
 - 第三方组件声明见 `THIRD_PARTY_NOTICES.txt`。

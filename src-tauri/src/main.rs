@@ -178,9 +178,9 @@ fn main() {
     }
 
     // 1. Check WebView2 Runtime availability before Tauri initializes (never fail silently on older Win10).
-    let wv2_ver = cxl_coop_analyzer_wv2::takeover::detect_webview2_runtime();
-    if wv2_ver.is_none() {
-        let msg = cxl_coop_analyzer_wv2::takeover::webview2_missing_message();
+    let wv2_probe = cxl_coop_analyzer_wv2::takeover::probe_webview2_runtime();
+    if let Err(details) = &wv2_probe {
+        let msg = cxl_coop_analyzer_wv2::takeover::webview2_missing_message(details);
         if check_wv2_only {
             eprintln!("{msg}");
             std::process::exit(2);
@@ -192,8 +192,12 @@ fn main() {
         );
         std::process::exit(2);
     }
+    let (wv2_ver, wv2_source) = match wv2_probe {
+        Ok((ver, source)) => (Some(ver), source),
+        Err(_) => (None, "none"),
+    };
     if check_wv2_only {
-        println!("webview2_ok version={}", wv2_ver.unwrap_or_default());
+        println!("webview2_ok version={} source={wv2_source}", wv2_ver.unwrap_or_default());
         std::process::exit(0);
     }
 
@@ -224,7 +228,7 @@ fn main() {
     configure_webview2_user_data_folder();
     install_crash_hook();
     cxl_coop_analyzer_wv2::sidecar::append_startup_log(&format!(
-        "entry version={} webview2={} job_ok={} takeover={} exe={}",
+        "entry version={} webview2={} webview2_source={wv2_source} job_ok={} takeover={} exe={}",
         cxl_coop_analyzer_wv2::takeover::APP_VERSION_DISPLAY,
         wv2_ver.as_deref().unwrap_or_default(),
         job_res.is_ok(),

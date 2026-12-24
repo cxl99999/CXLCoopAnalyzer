@@ -2168,7 +2168,7 @@ fn setup_tray(app: &AppHandle, state: Arc<OverlayState>, sidecar_mgr: Arc<sideca
 
     let mut tray_builder = TrayIconBuilder::with_id("cxl_coop_tray")
         .menu(&menu)
-        .tooltip("CXL Coop Analyzer · 2026.12.23");
+        .tooltip("CXL Coop Analyzer · 2026.12.24");
     if let Some(icon) = app.default_window_icon() {
         tray_builder = tray_builder.icon(icon.clone());
     }

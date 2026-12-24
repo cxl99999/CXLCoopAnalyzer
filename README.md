@@ -4,7 +4,7 @@
 
 StarCraft II Co-op Missions replay analyzer and in-game post-match overlay. Forked from Maguro's SCO v2.48 (GPL-3.0); the Brutal+ seed reconstruction algorithm is provided by bbx.
 
-Current version: **2026.12.23**
+Current version: **2026.12.24**
 
 ## What changed from the original SCO?
 
@@ -192,6 +192,12 @@ You can manage uploads under **Settings → General → Data upload**.
 
 ## Changelog
 
+### 2026.12.24
+
+- The app no longer reports the WebView2 runtime as missing on PCs where the Windows tool `reg.exe` is blocked. It now asks WebView2 directly.
+- When WebView2 really cannot be found, the prompt shows why, so a screenshot of it is enough to get help.
+- A `WEBVIEW2_BROWSER_EXECUTABLE_FOLDER` setting that points to a folder that no longer exists is ignored instead of stopping the app from opening.
+
 ### 2026.12.23
 
 - **Players** has one row per game account. A player who changed their name is one row again, with the earlier names listed underneath; two accounts that share a name are two rows.
@@ -282,7 +288,7 @@ The lower left now shows a link when a newer release is available. You can check
 
 ## License & Credits
 
-- Licensed under the **GNU General Public License v3.0** (see `LICENSE`). Complete corresponding source code: https://github.com/cxl99999/CXLCoopAnalyzer (tag `v2026.12.23` for this release).
+- Licensed under the **GNU General Public License v3.0** (see `LICENSE`). Complete corresponding source code: https://github.com/cxl99999/CXLCoopAnalyzer (tag `v2026.12.24` for this release).
 - Forked from **Maguro's StarCraft II Coop Overlay (SCO) v2.48**: https://github.com/FluffyMaguro/SC2_Coop_Overlay
 - Brutal+ replay seed reconstruction algorithm provided by **bbx**.
 - Full third-party notices in `THIRD_PARTY_NOTICES.txt`.

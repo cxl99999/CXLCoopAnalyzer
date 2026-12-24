@@ -7,7 +7,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 pub const TAKEOVER_MARKER_NAME: &str = ".cxl_v2_takeover.json";
-pub const APP_VERSION_DISPLAY: &str = "2026.12.23";
+pub const APP_VERSION_DISPLAY: &str = "2026.12.24";
 pub const WEBVIEW2_DOWNLOAD_URL: &str = "https://developer.microsoft.com/microsoft-edge/webview2/";
 
 // ---------------------------------------------------------------------------
@@ -341,15 +341,41 @@ pub fn ensure_v35_backup(data_dir: &Path) -> Result<Value, String> {
 // ---------------------------------------------------------------------------
 // Microsoft Edge WebView2 Runtime detection & friendly prompt
 // ---------------------------------------------------------------------------
+const WEBVIEW2_FIXED_ENV: &str = "WEBVIEW2_BROWSER_EXECUTABLE_FOLDER";
+
+/// Looks for the WebView2 Runtime. Returns its version and which lookup found it
+/// ("fixed", "loader" or "registry"), or why it was not found.
 #[cfg(windows)]
-pub fn detect_webview2_runtime() -> Option<String> {
-    if std::env::var("CXL_TEST_SIMULATE_NO_WEBVIEW2").ok().as_deref() == Some("1") {
-        return None;
+pub fn probe_webview2_runtime() -> Result<(String, &'static str), String> {
+    let test = |key: &str| std::env::var(key).ok().as_deref() == Some("1");
+    if test("CXL_TEST_SIMULATE_NO_WEBVIEW2") {
+        return Err("simulated".into());
     }
-    if let Ok(fixed) = std::env::var("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER") {
+    let mut why: Vec<String> = Vec::new();
+    if let Ok(fixed) = std::env::var(WEBVIEW2_FIXED_ENV) {
         let trimmed = fixed.trim();
-        if !trimmed.is_empty() && Path::new(trimmed).is_dir() {
-            return Some(format!("fixed:{trimmed}"));
+        if !trimmed.is_empty() {
+            if Path::new(trimmed).is_dir() {
+                return Ok((format!("fixed:{trimmed}"), "fixed"));
+            }
+            // The runtime updates itself and removes old version folders. WebView2 would
+            // fail on a folder that is gone, so drop it for this process only.
+            std::env::remove_var(WEBVIEW2_FIXED_ENV);
+            why.push("fixed folder missing".into());
+        }
+    }
+
+    // Ask the WebView2 loader: it is the lookup the window itself will use.
+    // Until 2026.12.23 only reg.exe was asked, which fails on PCs where it is blocked.
+    if test("CXL_TEST_WEBVIEW2_NO_LOADER") {
+        why.push("loader: skipped".into());
+    } else {
+        match tauri::webview_version() {
+            Ok(ver) if !ver.trim().is_empty() && ver.trim() != "0.0.0.0" => {
+                return Ok((ver.trim().to_string(), "loader"));
+            }
+            Ok(_) => why.push("loader: no version".into()),
+            Err(e) => why.push(format!("loader: {e}")),
         }
     }
 
@@ -360,43 +386,55 @@ pub fn detect_webview2_runtime() -> Option<String> {
         r"HKLM\SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}",
         r"HKCU\Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}",
     ];
-    for key in keys {
-        if let Ok(out) = std::process::Command::new("reg.exe")
+    for (n, key) in keys.iter().enumerate() {
+        let out = match std::process::Command::new("reg.exe")
             .args(["query", key, "/v", "pv"])
             .creation_flags(CREATE_NO_WINDOW)
             .output()
         {
-            if out.status.success() {
-                let text = String::from_utf8_lossy(&out.stdout);
-                for line in text.lines() {
-                    let trimmed = line.trim();
-                    if trimmed.to_ascii_lowercase().starts_with("pv") {
-                        if let Some(ver) = trimmed.split_whitespace().last() {
-                            if !ver.is_empty() && ver != "0.0.0.0" {
-                                return Some(ver.to_string());
-                            }
-                        }
+            Ok(out) => out,
+            Err(e) => {
+                why.push(format!("reg{}: {e}", n + 1));
+                continue;
+            }
+        };
+        if !out.status.success() {
+            why.push(format!("reg{}: exit {}", n + 1, out.status.code().unwrap_or(-1)));
+            continue;
+        }
+        let text = String::from_utf8_lossy(&out.stdout);
+        for line in text.lines() {
+            let trimmed = line.trim();
+            if trimmed.to_ascii_lowercase().starts_with("pv") {
+                if let Some(ver) = trimmed.split_whitespace().last() {
+                    if !ver.is_empty() && ver != "0.0.0.0" {
+                        return Ok((ver.to_string(), "registry"));
                     }
                 }
             }
         }
+        why.push(format!("reg{}: no pv", n + 1));
     }
-    None
+    Err(why.join("; "))
 }
 
 #[cfg(not(windows))]
-pub fn detect_webview2_runtime() -> Option<String> {
-    Some("non-windows".to_string())
+pub fn probe_webview2_runtime() -> Result<(String, &'static str), String> {
+    Ok(("non-windows".to_string(), "none"))
 }
 
-pub fn webview2_missing_message() -> String {
+pub fn webview2_missing_message(details: &str) -> String {
+    let details: String = details.chars().take(300).collect();
     format!(
         "未检测到 Microsoft Edge WebView2 运行时（部分旧版 Windows 10 未预装）。\n\
-         请先安装微软官方 WebView2 Runtime（常青独立安装程序），然后重新启动 CXL Coop Analyzer。\n\n\
+         请先安装微软官方 WebView2 Runtime（常青独立安装程序），然后重新启动 CXL Coop Analyzer。\n\
+         如果已经安装仍看到此提示，请把这个窗口截图发给作者。\n\n\
          Microsoft Edge WebView2 Runtime was not detected on this system.\n\
-         Please install the official Evergreen WebView2 Runtime and restart CXL Coop Analyzer.\n\n\
+         Please install the official Evergreen WebView2 Runtime and restart CXL Coop Analyzer.\n\
+         If it is installed and you still see this, send a screenshot of this window to the author.\n\n\
          点击“确定”打开官方下载页 / Click OK to open the official download page:\n\
-         {WEBVIEW2_DOWNLOAD_URL}"
+         {WEBVIEW2_DOWNLOAD_URL}\n\n\
+         检测详情 / Details: {details}"
     )
 }
 
