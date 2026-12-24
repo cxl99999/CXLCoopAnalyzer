@@ -2141,6 +2141,17 @@ body.light-theme .date-input {
   padding: 4px 10px;
 }
 
+.pl-sub-actions {
+  display: flex;
+  gap: 8px;
+  padding-left: calc(18px * var(--scale));
+}
+
+.pl-sub-hint {
+  align-self: center;
+  color: var(--muted);
+}
+
 .pl-sub-handle {
   padding-left: calc(28px * var(--scale)) !important;
   color: var(--muted);

@@ -12,7 +12,7 @@ import { GuideController } from "./guide.js";
 const invoke = window.__TAURI__.core.invoke;
 const listen = window.__TAURI__.event.listen;
 
-const VERSION = "2026.12.24";
+const VERSION = "2026.12.25";
 const FONT_STEPS = [85, 90, 100, 110, 125, 140, 150];
 const DIFFICULTY_OPTS = [
   "Any difficulty",

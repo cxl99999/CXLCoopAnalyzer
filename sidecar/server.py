@@ -320,7 +320,7 @@ def bootstrap_data_dir(data_dir: Path, allow_import: bool = True) -> dict:
                         raise RuntimeError(f"Backup SHA-256 verification failed for {rel}")
                     total_bytes += src.stat().st_size
                 info = {
-                    "version": "2026.12.24",
+                    "version": "2026.12.25",
                     "backed_up": True,
                     "backup_dir": str(bk_dir),
                     "timestamp": ts,
@@ -332,7 +332,7 @@ def bootstrap_data_dir(data_dir: Path, allow_import: bool = True) -> dict:
             else:
                 data_dir.mkdir(parents=True, exist_ok=True)
                 info = {
-                    "version": "2026.12.24",
+                    "version": "2026.12.25",
                     "backed_up": False,
                     "reason": "fresh_install",
                     "timestamp": time.strftime("%Y%m%d_%H%M%S", time.localtime()),
@@ -344,7 +344,7 @@ def bootstrap_data_dir(data_dir: Path, allow_import: bool = True) -> dict:
         else:
             data_dir.mkdir(parents=True, exist_ok=True)
             info = {
-                "version": "2026.12.24",
+                "version": "2026.12.25",
                 "backed_up": False,
                 "reason": "fresh_install",
                 "timestamp": time.strftime("%Y%m%d_%H%M%S", time.localtime()),
@@ -2145,6 +2145,17 @@ class SidecarEngine:
                 data["excluded"] = excluded
             return {"data": data, "reason": "ok"}
 
+    def get_player_ally_summary(self, name, handle=None) -> dict:
+        # The home page's ally card for a row of the Players page. Read-only like the above.
+        with self.lock:
+            if self.ally_index is None or not isinstance(name, str) or not name.strip():
+                return {"data": None, "reason": "unavailable"}
+            data = self._ally_summary(name, handle if isinstance(handle, str) and handle else None)
+            # Own accounts and players met only in games the card leaves out have no history to show.
+            if not data.get("n"):
+                return {"data": None, "reason": "unavailable"}
+            return {"data": data, "reason": "ok"}
+
     def build_live_ally_winrates(self, sc2_players: list) -> dict | None:
         from ally_summary import live_partner
         self._ensure_loaded()
@@ -2882,8 +2893,19 @@ class SidecarEngine:
             )
             notes = self.settings.get("player_notes") or {}
             notes_count = sum(1 for v in notes.values() if isinstance(v, str) and v.strip())
+            # Optional extra: the list must still open when the ally index is not ready.
+            ally_games = getattr(getattr(self, "ally_index", None), "games", None) or {}
 
         for row in rows:
+            # The ally card is kept per name and leaves some games out (lower difficulties,
+            # games that ended at once), so not every row has one. Prefer the current name.
+            row["ally_name"], row["ally_games"] = "", 0
+            if not row["is_main"]:
+                for name in [item["name"] for item in row["names"]] or [row["name"]]:
+                    count = len(ally_games.get(name.casefold(), ()))
+                    if count:
+                        row["ally_name"], row["ally_games"] = name, count
+                        break
             row["region"] = get_region(row["handle"]) if row["handle"] else ""
             row["last_ago"] = get_time_difference(row["last_date"])
             for item in row["names"]:
@@ -2988,6 +3010,8 @@ class SidecarEngine:
             return self.get_game_chat(params["hash"])
         if method == "get_replay_ally_summary":
             return self.get_replay_ally_summary(params.get("hash"))
+        if method == "get_player_ally_summary":
+            return self.get_player_ally_summary(params.get("name"), params.get("handle"))
         if method == "get_overlay_event":
             return self.get_overlay_event(params["hash"])
         if method == "get_overlay_event_by_file":

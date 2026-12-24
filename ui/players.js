@@ -280,6 +280,19 @@ export class PlayersController {
     }
   }
 
+  // Same card as "Ally info" on the home page, shown on the overlay.
+  async _showAllyInfo(player) {
+    const { invoke, i18n, showToast } = this.ctx;
+    try {
+      // A renamed player's history may sit under an earlier name.
+      await invoke("show_player_ally_summary", { name: player.ally_name || player.name, handle: player.handle || null });
+    } catch (error) {
+      showToast(i18n.tr(String(error) === "unavailable"
+        ? "Ally info is unavailable for this player."
+        : "Could not display ally info."));
+    }
+  }
+
   _updateMeta() {
     const { i18n } = this.ctx;
     const metaEl = document.getElementById("players-summary-meta");
@@ -371,14 +384,26 @@ export class PlayersController {
               <td class="center">${esc(row.commander ? i18n.term(row.commander) : "—")}</td>
               <td class="num center">${row.commander ? `${Math.round(row.frequency * 100)}%` : "—"}</td>
               <td class="pl-sub-ago muted">${row.last_ago ? `${esc(i18n.tr("Last played"))}: ${esc(i18n.formatAgo(row.last_ago))}` : ""}</td>`;
+        // The ally card compares a partner with you, so your own accounts have none.
+        const actions = [];
+        const hasCard = Number(p.ally_games) > 0;
+        if (!p.is_main && hasCard) {
+          actions.push(`<button type="button" class="btn compact-btn" data-ally-player="${esc(p.key)}">${esc(i18n.tr("Ally info"))}</button>`);
+        }
         if (p.handle) {
           const action = i18n.tr(p.is_main ? "Not my account" : "Mark as my account");
+          actions.push(`<button type="button" class="btn compact-btn" data-own-player="${esc(p.key)}" ${this.ctx.canMarkOwn() ? "" : "disabled"}>${esc(action)}</button>`);
+        }
+        if (!p.is_main && !hasCard) {
+          actions.push(`<span class="pl-sub-hint">${esc(i18n.tr("No ally info for this player"))}</span>`);
+        }
+        if (actions.length) {
           trChunks.push(`
             <tr class="pl-sub-row">
-              <td colspan="9">
-                <button type="button" class="btn compact-btn" data-own-player="${esc(p.key)}" ${this.ctx.canMarkOwn() ? "" : "disabled"}>${esc(action)}</button>
-              </td>
+              <td colspan="9"><div class="pl-sub-actions">${actions.join("")}</div></td>
             </tr>`);
+        }
+        if (p.handle) {
           const hLabel = this._displayHandle({ handle: p.handle, region: p.region }, p.index, 1);
           trChunks.push(`
             <tr class="pl-sub-row">
@@ -446,6 +471,13 @@ export class PlayersController {
         } finally {
           button.disabled = false;
         }
+      });
+    });
+
+    host.querySelectorAll("button[data-ally-player]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const player = this.players.find(p => p.key === button.dataset.allyPlayer);
+        if (player) return this._showAllyInfo(player);
       });
     });
 

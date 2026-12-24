@@ -1656,6 +1656,28 @@ async fn show_replay_ally_summary(
     .map_err(|e| e.to_string())?
 }
 
+// The same card for a row of the Players page.
+#[tauri::command]
+async fn show_player_ally_summary(
+    app: AppHandle,
+    state: tauri::State<'_, Arc<OverlayState>>,
+    sidecar_mgr: tauri::State<'_, Arc<sidecar::SidecarManager>>,
+    name: String,
+    handle: Option<String>,
+) -> Result<(), String> {
+    let st = Arc::clone(state.inner());
+    let sc = Arc::clone(sidecar_mgr.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        let result = sc.call("get_player_ally_summary", json!({ "name": name, "handle": handle }))?;
+        let data = result.get("data").filter(|v| v.is_object()).ok_or_else(|| {
+            result.get("reason").and_then(Value::as_str).unwrap_or("unavailable").to_owned()
+        })?;
+        show_ally_summary(&app, &st, data)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 async fn show_replay_overlay(
     app: AppHandle,
@@ -2168,7 +2190,7 @@ fn setup_tray(app: &AppHandle, state: Arc<OverlayState>, sidecar_mgr: Arc<sideca
 
     let mut tray_builder = TrayIconBuilder::with_id("cxl_coop_tray")
         .menu(&menu)
-        .tooltip("CXL Coop Analyzer · 2026.12.24");
+        .tooltip("CXL Coop Analyzer · 2026.12.25");
     if let Some(icon) = app.default_window_icon() {
         tray_builder = tray_builder.icon(icon.clone());
     }
@@ -2846,6 +2868,7 @@ pub fn run(webview2: Option<String>) {
             switch_overlay_replay,
             show_replay_overlay,
             show_replay_ally_summary,
+            show_player_ally_summary,
             show_replay_file_overlay,
             overlay_show,
             overlay_hide,

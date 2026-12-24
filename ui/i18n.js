@@ -60,6 +60,8 @@ export const UI_ZH = {
   "This is not a two-player co-op game.": "这不是双人合作对局",
   "Ally info is unavailable for this game.": "这局暂无可用的队友信息",
   "Could not display ally info.": "无法显示队友信息，请稍后重试",
+  "Ally info is unavailable for this player.": "这位玩家暂无可用的队友信息",
+  "No ally info for this player": "暂无队友信息：只统计残酷、残酷+ 和突变的有效对局，和这位玩家还没有这样的对局。",
   "NA": "北美",
   "EU": "欧洲",
   "KR": "韩国",
@@ -474,6 +476,7 @@ export class I18n {
     if (key === "Click-through hint") return "When click-through is enabled, mouse input passes straight through to the game below; switch to interactive to scroll unit tables.";
     if (key === "Screenshot hint") return "Capture the current overlay with a transparent background, without blank screenshots.";
     if (key === "Prestige popularity note") return "Prestige popularity is measured only after the patch introduced them.";
+    if (key === "No ally info for this player") return "No ally info: it counts Brutal, Brutal+ and mutation games only, and there are none with this player yet.";
     if (key === "Ally freq note") return "* Frequency has been corrected for your commander preferences.";
     if (key === "My performance note") return "This table uses the same local co-op replays as the ally card. The filters above do not apply. “Allies, same commander” shows the median kill share across allies and requires at least 3 allies. Differences are in percentage points. Estimates use only local replays and are less reliable with few games.";
     if (key === "Mind control note") return "* Kills from mind-controlled units are counted towards casters.";

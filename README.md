@@ -4,7 +4,7 @@
 
 StarCraft II Co-op Missions replay analyzer and in-game post-match overlay. Forked from Maguro's SCO v2.48 (GPL-3.0); the Brutal+ seed reconstruction algorithm is provided by bbx.
 
-Current version: **2026.12.24**
+Current version: **2026.12.25**
 
 ## What changed from the original SCO?
 
@@ -192,6 +192,11 @@ You can manage uploads under **Settings → General → Data upload**.
 
 ## Changelog
 
+### 2026.12.25
+
+- Rows on the **Players** page have an **Ally info** button. Expand a player and press it to see the same ally card as on the Games page.
+- The button appears for players who have a card. The card counts Brutal, Brutal+ and mutation games only; a player met only in other games gets a short note instead.
+
 ### 2026.12.24
 
 - The app no longer reports the WebView2 runtime as missing on PCs where the Windows tool `reg.exe` is blocked. It now asks WebView2 directly.
@@ -288,7 +293,7 @@ The lower left now shows a link when a newer release is available. You can check
 
 ## License & Credits
 
-- Licensed under the **GNU General Public License v3.0** (see `LICENSE`). Complete corresponding source code: https://github.com/cxl99999/CXLCoopAnalyzer (tag `v2026.12.24` for this release).
+- Licensed under the **GNU General Public License v3.0** (see `LICENSE`). Complete corresponding source code: https://github.com/cxl99999/CXLCoopAnalyzer (tag `v2026.12.25` for this release).
 - Forked from **Maguro's StarCraft II Coop Overlay (SCO) v2.48**: https://github.com/FluffyMaguro/SC2_Coop_Overlay
 - Brutal+ replay seed reconstruction algorithm provided by **bbx**.
 - Full third-party notices in `THIRD_PARTY_NOTICES.txt`.
