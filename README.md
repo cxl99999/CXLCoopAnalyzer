@@ -4,7 +4,7 @@
 
 StarCraft II Co-op Missions replay analyzer and in-game post-match overlay. Forked from Maguro's SCO v2.48 (GPL-3.0); the Brutal+ seed reconstruction algorithm is provided by bbx.
 
-Current version: **2026.12.26**
+Current version: **2026.12.26.2**
 
 ## What changed from the original SCO?
 
@@ -133,6 +133,12 @@ If the app missed one of your accounts, expand the name in **Players** and check
 
 Under **Statistics → My performance**, compare your kill share and effective APM for each commander with results from allies who used the same commander. This table uses the same local games as the ally card, ignores the filters above it and is never uploaded.
 
+## Error reports
+
+Off by default. With **Send error reports automatically** ticked in **Settings → General**, the app sends this to `https://api.cxlcoop.com` when something fails: the kind and reason of the error, the place in the code, how often it happened, the app version, interface language, Windows version and a random number used only to limit repeats. The service keeps the country or region, not the IP address. File paths, replay names, accounts, the Windows user name and player names are removed first. The same error is sent once a day at most, five kinds a day, never during a match, and is kept for 30 days.
+
+Without the option, only pressing **Send error report** on the startup error screen sends that one error.
+
 ## Update check
 
 By default, the app checks for a new version at startup and reuses a successful result for 24 hours. It asks GitHub only for the latest release number and sends no personal or device information, though GitHub can see your IP address just as it can when you visit a web page. Turn off **Check for new versions at startup** in **Settings → General**, or use **Check now** at any time. You can also press **Check for updates** at the lower left. When there is a new version, that button turns into an orange **New version** button and a notice pops up at the lower right; either one opens the download page in your browser, and nothing downloads automatically. A version you closed with **Later** does not pop up at startup again, but its button stays.
@@ -191,6 +197,11 @@ You can manage uploads under **Settings → General → Data upload**.
 - Choose **Stop uploading and delete my data** and confirm. Both uploads stop immediately. If the service is unavailable, the app retries the deletion later. Once complete, the app clears the installation ID and key. Matches and accounts that other uploads still reference may remain.
 
 ## Changelog
+
+### 2026.12.26.2
+
+- Optional [error reports](#error-reports), off by default: when something fails, the reason and the place in the code go to the author. File paths, replay names, accounts and player names are removed first.
+- The startup error screen has a **Send error report** button that sends that one error, and long paths there no longer run off the page.
 
 ### 2026.12.26
 
@@ -301,7 +312,7 @@ The lower left now shows a link when a newer release is available. You can check
 
 ## License & Credits
 
-- Licensed under the **GNU General Public License v3.0** (see `LICENSE`). Complete corresponding source code: https://github.com/cxl99999/CXLCoopAnalyzer (tag `v2026.12.26` for this release).
+- Licensed under the **GNU General Public License v3.0** (see `LICENSE`). Complete corresponding source code: https://github.com/cxl99999/CXLCoopAnalyzer (tag `v2026.12.26.2` for this release).
 - Forked from **Maguro's StarCraft II Coop Overlay (SCO) v2.48**: https://github.com/FluffyMaguro/SC2_Coop_Overlay
 - Brutal+ replay seed reconstruction algorithm provided by **bbx**.
 - Full third-party notices in `THIRD_PARTY_NOTICES.txt`.

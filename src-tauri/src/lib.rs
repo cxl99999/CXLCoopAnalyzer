@@ -1913,6 +1913,19 @@ fn reveal_in_explorer(path: String) -> Result<(), String> {
     sidecar::reveal_file_in_explorer(&path)
 }
 
+// The button on the error screen: sends the last engine error once, whatever the setting says.
+#[tauri::command]
+async fn send_error_report(
+    sidecar_mgr: tauri::State<'_, Arc<sidecar::SidecarManager>>,
+) -> Result<Value, String> {
+    let sc = Arc::clone(sidecar_mgr.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        sc.call_timeout("error_report_send", json!({}), Duration::from_secs(12))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 fn open_log_folder() -> Result<(), String> {
     let logs = sidecar::log_dir().join("Logs.txt");
@@ -2201,7 +2214,7 @@ fn setup_tray(app: &AppHandle, state: Arc<OverlayState>, sidecar_mgr: Arc<sideca
 
     let mut tray_builder = TrayIconBuilder::with_id("cxl_coop_tray")
         .menu(&menu)
-        .tooltip("CXL Coop Analyzer · 2026.12.26");
+        .tooltip("CXL Coop Analyzer · 2026.12.26.2");
     if let Some(icon) = app.default_window_icon() {
         tray_builder = tray_builder.icon(icon.clone());
     }
@@ -2881,6 +2894,7 @@ pub fn run(webview2: Option<String>) {
             show_replay_ally_summary,
             show_player_ally_summary,
             open_log_folder,
+            send_error_report,
             show_replay_file_overlay,
             overlay_show,
             overlay_hide,

@@ -267,9 +267,14 @@ export const UI_ZH = {
   "Up to date": "已是最新版本",
   "Update popup text": "打开下载页，下载后解压到新文件夹即可使用，你的数据和设置会保留。",
   "Later": "稍后",
+  "Send error report": "发送错误报告",
+  "Error report sent": "已发送，谢谢",
+  "Could not send, retry": "发送失败，重试",
+  "Error reports": "自动发送错误报告",
+  "Error report details": "程序出错时，把错误原因、出错的代码位置、程序版本和 Windows 版本发给作者。发送前去掉文件路径、录像名、账号和玩家名。同一个错误每天最多发一次，服务器保留 30 天。",
   "Open log folder": "打开日志文件夹",
   "Log folder hint": "程序出问题时，把这个文件夹里的文件发给作者。日志里有文件路径，可能带 Windows 用户名。",
-  "Startup error hint": "一直不恢复的话，请把日志文件夹里的文件发给作者。",
+  "Startup error hint": "一直不恢复的话，点「发送错误报告」，或者把日志文件夹里的文件发给作者。发送前会去掉文件路径、账号和玩家名。",
   "Open download page": "打开下载页",
   "Data upload": "数据上传",
   "Help improve CXL Coop Analyzer": "帮助改进 CXL Coop Analyzer",
@@ -472,8 +477,10 @@ export class I18n {
     if (this.lang === "zh") return UI_ZH[key] || key;
     if (key === "Update check hint") return "Only asks GitHub for the latest version number. No personal or device information is sent. A new version is shown at the lower left; nothing is downloaded automatically.";
     if (key === "Update popup text") return "Open the download page and extract the new version to a new folder. Your data and settings are kept.";
+    if (key === "Error reports") return "Send error reports automatically";
+    if (key === "Error report details") return "When something fails, send the author the reason, the place in the code, the app version and the Windows version. File paths, replay names, accounts and player names are removed first. The same error is sent once a day at most and kept for 30 days.";
     if (key === "Log folder hint") return "If something goes wrong, send the files in this folder to the author. They contain file paths, which may include your Windows user name.";
-    if (key === "Startup error hint") return "If this does not go away, please send the files in the log folder to the author.";
+    if (key === "Startup error hint") return "If this does not go away, press Send error report, or send the files in the log folder to the author. File paths, accounts and player names are removed from the report first.";
     if (key === "Guide intro") return "The essentials for using the overlay. You can open this again under Settings → Hotkeys.";
     if (key === "Guide buttons") return "Or select a game on the Games page and use Show overlay or Hide overlay.";
     if (key === "Guide mouse") return "Clicks pass through the overlay by default. On the Games page, press the Click-through button to switch it to Interactive. You can then scroll inside the overlay, and a bar at its top offers Click-through and Hide.";

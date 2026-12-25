@@ -28,7 +28,8 @@ export class TelemetryController {
       byId("preview-count").textContent = "";
     });
     click("prompt-details", () => ctx.invoke("open_external_url", { url: details }).catch(() => {}));
-    click("prompt-confirm", () => this.save(byId("prompt-device").checked, byId("prompt-matches").checked));
+    click("prompt-confirm", () => this.save(byId("prompt-device").checked, byId("prompt-matches").checked,
+      byId("prompt-errors").checked ? { error_reports: true } : {}));
     click("prompt-decline", () => this.save(false, false));
     this.prompt.addEventListener("cancel", event => {
       event.preventDefault();
@@ -71,7 +72,7 @@ export class TelemetryController {
           await this.call("closed");
           return;
         }
-        byId("prompt-device").checked = byId("prompt-matches").checked = false;
+        byId("prompt-device").checked = byId("prompt-matches").checked = byId("prompt-errors").checked = false;
         this.prompt.showModal();
         return;
       }
@@ -93,13 +94,13 @@ export class TelemetryController {
     for (const control of this.prompt.querySelectorAll("input,button")) control.disabled = value;
   }
 
-  async save(device, matches) {
+  async save(device, matches, extra = {}) {
     if (this.busy || (!this.prompt.open && this.device.disabled)) return;
     const id = ++this.generation;
     this.setBusy(true);
     byId("prompt-error").hidden = true;
     const saved = await this.ctx.saveSettingsPatch({
-      telemetry_asked: true, telemetry_device: device, telemetry_matches: matches,
+      telemetry_asked: true, telemetry_device: device, telemetry_matches: matches, ...extra,
     });
     this.setBusy(false);
     if (id !== this.generation) return;
@@ -111,6 +112,10 @@ export class TelemetryController {
       return;
     }
     this.applyChoices(saved);
+    if (extra.error_reports) {
+      this.ctx.state.settings.error_reports = saved.error_reports === true;
+      byId("set-error-reports").checked = saved.error_reports === true;
+    }
     if (this.prompt.open) {
       this.prompt.close();
       this.call("closed").catch(() => {});

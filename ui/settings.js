@@ -218,6 +218,7 @@ export class SettingsController {
     setChk("set-start-minimized", cfg.start_minimized);
     setChk("set-min-tray", cfg.minimize_to_tray !== false);
     setChk("set-enable-logging", cfg.enable_logging !== false);
+    setChk("set-error-reports", cfg.error_reports === true);
     setChk("set-dark-theme", cfg.dark_theme !== false);
     setChk("set-auto-backfill", cfg.auto_backfill_kills !== false);
 
@@ -569,6 +570,9 @@ export class SettingsController {
     });
     on("set-enable-logging", "change", (e) => {
       this.ctx.saveSettingsPatch({ enable_logging: e.target.checked });
+    });
+    on("set-error-reports", "change", (e) => {
+      this.ctx.saveSettingsPatch({ error_reports: e.target.checked });
     });
     on("set-open-logs", "click", () => {
       this.ctx.invoke("open_log_folder").catch((e) => this.ctx.showToast(String(e)));

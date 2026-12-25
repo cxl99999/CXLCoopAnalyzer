@@ -43,6 +43,7 @@ from hidden_features import (
     TwitchBotManager,
     upload_to_aom,
 )
+import error_reports
 import feedback
 import telemetry
 import update_check
@@ -137,6 +138,7 @@ def _own_handles(values):
 
 SAFE_SETTINGS_KEYS = {
     *feedback.DEFAULTS,
+    *error_reports.DEFAULTS,
     *update_check.DEFAULTS,
     *telemetry.DEFAULTS,
     "account_folder",
@@ -200,6 +202,7 @@ SAFE_SETTINGS_KEYS = {
 # v35 Round 31 defaults: Ctrl+\ for Show/Hide, all other hotkeys unset; P1 #00BB00, P2 #FFFF00.
 DEFAULT_SETTINGS = {
     **feedback.DEFAULTS,
+    **error_reports.DEFAULTS,
     **update_check.DEFAULTS,
     **telemetry.DEFAULTS,
     "account_folder": None,
@@ -320,7 +323,7 @@ def bootstrap_data_dir(data_dir: Path, allow_import: bool = True) -> dict:
                         raise RuntimeError(f"Backup SHA-256 verification failed for {rel}")
                     total_bytes += src.stat().st_size
                 info = {
-                    "version": "2026.12.26",
+                    "version": "2026.12.26.2",
                     "backed_up": True,
                     "backup_dir": str(bk_dir),
                     "timestamp": ts,
@@ -332,7 +335,7 @@ def bootstrap_data_dir(data_dir: Path, allow_import: bool = True) -> dict:
             else:
                 data_dir.mkdir(parents=True, exist_ok=True)
                 info = {
-                    "version": "2026.12.26",
+                    "version": "2026.12.26.2",
                     "backed_up": False,
                     "reason": "fresh_install",
                     "timestamp": time.strftime("%Y%m%d_%H%M%S", time.localtime()),
@@ -344,7 +347,7 @@ def bootstrap_data_dir(data_dir: Path, allow_import: bool = True) -> dict:
         else:
             data_dir.mkdir(parents=True, exist_ok=True)
             info = {
-                "version": "2026.12.26",
+                "version": "2026.12.26.2",
                 "backed_up": False,
                 "reason": "fresh_install",
                 "timestamp": time.strftime("%Y%m%d_%H%M%S", time.localtime()),
@@ -1293,6 +1296,7 @@ class SidecarEngine:
         self.upload = telemetry.Outbox(self)
         self.updates = update_check.Checker(self, send_json)
         self.feedback = feedback.Sender(self, send_json)
+        self.errors = error_reports.Reporter(self)
 
     def _append_log(self, line: str) -> None:
         if not getattr(self, "settings", {}).get("enable_logging", True):
@@ -1460,6 +1464,10 @@ class SidecarEngine:
                     continue  # Only the checker writes its success cache.
                 if k in telemetry.DEFAULTS:
                     continue  # Only typed consent changes can affect upload settings.
+                if k in error_reports.DEFAULTS:
+                    if k == "error_reports" and isinstance(v, bool):
+                        self.settings[k] = v
+                    continue
                 if k in feedback.DEFAULTS:
                     continue  # Generated on the first feedback; never set from the UI.
                 if k in SAFE_SETTINGS_KEYS:
@@ -1493,6 +1501,8 @@ class SidecarEngine:
             if any(key in (patch or {}) for key in telemetry.FLAGS):
                 self.upload.configure(previous)
             self._sync_logging()
+            if "error_reports" in (patch or {}):
+                self.errors.kick()
             self.fast_expand_mgr.configure(self.settings)
             self.twitch_bot.configure(self.settings)
             if "auto_backfill_kills" in (patch or {}):
@@ -1529,6 +1539,7 @@ class SidecarEngine:
             cfg.update({k: self.settings[k] for k in telemetry.DEFAULTS if k in self.settings})
             cfg.update({k: self.settings[k] for k in update_check.DEFAULTS if k in self.settings})
             cfg.update({k: self.settings[k] for k in feedback.DEFAULTS if k in self.settings})
+            cfg.update({k: self.settings[k] for k in error_reports.DEFAULTS if k in self.settings})
             previous = self.settings
             self.settings = cfg
             try:
@@ -3041,6 +3052,8 @@ class SidecarEngine:
             return self.feedback.preview(params.get("hardware"))
         if method == "feedback_send":
             return self.feedback.start(params.get("form"), params.get("hardware"))
+        if method == "error_report_send":
+            return self.errors.send_last()
         if method == "telemetry_hardware":
             with self.lock:
                 self.upload.hardware = params.get("hardware") or {}
@@ -3149,9 +3162,15 @@ def main():
 
     sys.excepthook = _log_exc
     if hasattr(threading, "excepthook"):
-        threading.excepthook = lambda a: _log_exc(a.exc_type, a.exc_value, a.exc_traceback)
+        def _thread_exc(a):
+            _log_exc(a.exc_type, a.exc_value, a.exc_traceback)
+            if engine is not None and a.exc_value is not None:
+                engine.errors.capture(a.exc_value)
+        threading.excepthook = _thread_exc
 
+    engine = None
     engine = SidecarEngine(data_dir, allow_import=not args.no_import)
+    engine.errors.check_crash(log_dir(data_dir) / "crash_trace.txt")
     send_json({"event": "ready", "pid": os.getpid(), "data_dir": str(engine.data_dir)})
 
     last_error = None
@@ -3167,6 +3186,7 @@ def main():
             if req.get("method") == "shutdown":
                 engine.updates.stopped.set()
                 engine.feedback.stop()
+                engine.errors.stop()
                 engine.upload.stop()
                 engine.backfill.stop()
                 engine.monitor.stop()
@@ -3177,9 +3197,14 @@ def main():
             send_json({"id": req_id, "ok": True, "result": result})
         except Exception as exc:
             detail = traceback.format_exc()
+            method = req.get("method") if isinstance(req, dict) else None
+            # Replays the user picked by hand may simply be damaged. That is not a fault of the app.
+            if not (isinstance(exc, ValueError) and method in (
+                    "get_overlay_event", "get_overlay_event_by_file", "manual_parse_replay")):
+                engine.errors.capture(exc)
             if detail != last_error:  # The page repeats a failing request every few seconds.
                 last_error = detail
-                engine._append_log(f"Request failed: {(req.get('method') if isinstance(req, dict) else None)}\n{detail}")
+                engine._append_log(f"Request failed: {method}\n{detail}")
             send_json({
                 "id": req_id,
                 "ok": False,

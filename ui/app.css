@@ -1199,6 +1199,7 @@ details.mastery-details li .mp {
 }
 
 .empty-state {
+  overflow-wrap: anywhere;
   padding: 36px 20px;
   text-align: center;
   color: var(--muted);

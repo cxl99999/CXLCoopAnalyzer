@@ -12,7 +12,7 @@ import { GuideController } from "./guide.js";
 const invoke = window.__TAURI__.core.invoke;
 const listen = window.__TAURI__.event.listen;
 
-const VERSION = "2026.12.26";
+const VERSION = "2026.12.26.2";
 const FONT_STEPS = [85, 90, 100, 110, 125, 140, 150];
 const DIFFICULTY_OPTS = [
   "Any difficulty",
@@ -1119,11 +1119,29 @@ async function openChatModal() {
 // the first successful snapshot (or an explicit account-folder switch).
 async function startupRequest(method) {
   const list = document.getElementById("games-list");
+  let reported = "";
   const show = (text, failed) => {
     if (snapshotGeneration === 0 && !state.games.length) {
       list.innerHTML = `<div class="empty-state">${esc(text)}${failed
-        ? `<p>${esc(i18n.tr("Startup error hint"))}</p><button type="button" class="btn">${esc(i18n.tr("Open log folder"))}</button>` : ""}</div>`;
-      if (failed) list.querySelector("button")?.addEventListener("click", () => invoke("open_log_folder").catch(() => {}));
+        ? `<p>${esc(i18n.tr("Startup error hint"))}</p><button type="button" class="btn" data-startup="logs">${esc(i18n.tr("Open log folder"))}</button>
+          <button type="button" class="btn primary" data-startup="report" ${reported ? "disabled" : ""}>${esc(i18n.tr(reported || "Send error report"))}</button>` : ""}</div>`;
+      if (failed) {
+        list.querySelector("[data-startup=logs]")?.addEventListener("click", () => invoke("open_log_folder").catch(() => {}));
+        list.querySelector("[data-startup=report]")?.addEventListener("click", async (event) => {
+          const button = event.target;
+          button.disabled = true;
+          reported = "Sending…";
+          button.textContent = i18n.tr(reported);
+          const done = await invoke("send_error_report").then((r) => r?.ok === true, () => false);
+          reported = done ? "Error report sent" : "";
+          // The list is drawn again on every retry, so look the button up.
+          const now = list.querySelector("[data-startup=report]");
+          if (now) {
+            now.disabled = done;
+            now.textContent = i18n.tr(done ? "Error report sent" : "Could not send, retry");
+          }
+        });
+      }
     }
   };
   const waiting = setTimeout(() => {
