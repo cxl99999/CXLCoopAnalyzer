@@ -102,12 +102,58 @@ pub fn desktop_dir() -> PathBuf {
     dev_data_dir().join("screenshots")
 }
 
+const LOG_FILES: [&str; 5] =
+    ["Logs.txt", "sidecar_stderr.log", "sidecar_crash.log", "sidecar_sco.log", "crash_trace.txt"];
+const LOG_LIMIT: u64 = 2 * 1024 * 1024;
+
+fn writable_dir(dir: &std::path::Path) -> bool {
+    let probe = dir.join(format!(".write_test_{}", std::process::id()));
+    std::fs::create_dir_all(dir).is_ok()
+        && std::fs::write(&probe, b"").is_ok()
+        && std::fs::remove_file(&probe).is_ok()
+}
+
+/// `logs` next to the EXE, where players can find it. Falls back to the data folder when the
+/// program folder is read-only. Isolated runs and runs with their own data folder stay in it.
+pub fn log_dir() -> PathBuf {
+    static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    DIR.get_or_init(|| {
+        let own_data = ["CXL_ISOLATED_TEST", "CXL_DATA_DIR", "CXL_WV2_DATA_DIR"]
+            .iter()
+            .any(|key| std::env::var(key).is_ok_and(|v| !v.trim().is_empty()));
+        let dir = std::env::current_exe()
+            .ok()
+            .and_then(|exe| exe.parent().map(|p| p.join("logs")))
+            .filter(|dir| !own_data && writable_dir(dir))
+            .unwrap_or_else(|| dev_data_dir().join("logs"));
+        let _ = std::fs::create_dir_all(&dir);
+        // One older generation each, so the folder stays small.
+        for name in LOG_FILES {
+            let path = dir.join(name);
+            if std::fs::metadata(&path).is_ok_and(|m| m.len() > LOG_LIMIT) {
+                let _ = std::fs::rename(&path, dir.join(format!("{name}.old")));
+            }
+        }
+        dir
+    })
+    .clone()
+}
+
+#[cfg(windows)]
+pub fn local_time() -> String {
+    let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+    format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond)
+}
+
+#[cfg(not(windows))]
+pub fn local_time() -> String {
+    String::new()
+}
+
 pub fn append_startup_log(line: &str) {
-    let dir = dev_data_dir();
-    let _ = std::fs::create_dir_all(&dir);
-    let path = dir.join("Logs.txt");
+    let path = log_dir().join("Logs.txt");
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
-        let _ = writeln!(f, "STARTUP pid={} {}", std::process::id(), line);
+        let _ = writeln!(f, "STARTUP {} pid={} {}", local_time(), std::process::id(), line);
     }
 }
 
@@ -260,7 +306,8 @@ impl SidecarManager {
         let (py_exe, server_py) = locate_sidecar_paths()?;
         let data_dir = dev_data_dir();
         let _ = std::fs::create_dir_all(&data_dir);
-        let stderr_path = data_dir.join("sidecar_stderr.log");
+        let logs = log_dir();
+        let stderr_path = logs.join("sidecar_stderr.log");
         let stderr_file = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
@@ -268,7 +315,7 @@ impl SidecarManager {
             .map_err(|e| format!("open sidecar_stderr.log failed: {e}"))?;
 
         let mut cmd = Command::new(&py_exe);
-        cmd.env("CXL_TELEMETRY_HOST", "1");
+        cmd.env("CXL_TELEMETRY_HOST", "1").env("CXL_LOG_DIR", &logs);
         if self.telemetry.test_mode {
             cmd.env("CXL_TELEMETRY_TEST", "1");
         }

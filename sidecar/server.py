@@ -320,7 +320,7 @@ def bootstrap_data_dir(data_dir: Path, allow_import: bool = True) -> dict:
                         raise RuntimeError(f"Backup SHA-256 verification failed for {rel}")
                     total_bytes += src.stat().st_size
                 info = {
-                    "version": "2026.12.25",
+                    "version": "2026.12.26",
                     "backed_up": True,
                     "backup_dir": str(bk_dir),
                     "timestamp": ts,
@@ -332,7 +332,7 @@ def bootstrap_data_dir(data_dir: Path, allow_import: bool = True) -> dict:
             else:
                 data_dir.mkdir(parents=True, exist_ok=True)
                 info = {
-                    "version": "2026.12.25",
+                    "version": "2026.12.26",
                     "backed_up": False,
                     "reason": "fresh_install",
                     "timestamp": time.strftime("%Y%m%d_%H%M%S", time.localtime()),
@@ -344,7 +344,7 @@ def bootstrap_data_dir(data_dir: Path, allow_import: bool = True) -> dict:
         else:
             data_dir.mkdir(parents=True, exist_ok=True)
             info = {
-                "version": "2026.12.25",
+                "version": "2026.12.26",
                 "backed_up": False,
                 "reason": "fresh_install",
                 "timestamp": time.strftime("%Y%m%d_%H%M%S", time.localtime()),
@@ -371,6 +371,12 @@ def bootstrap_data_dir(data_dir: Path, allow_import: bool = True) -> dict:
         cfg["screenshot_folder"] = str(default_desktop_dir())
         settings_path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return info
+
+
+def log_dir(data_dir: Path) -> Path:
+    """The host picks the folder (next to the EXE when it can be written)."""
+    chosen = os.environ.get("CXL_LOG_DIR", "").strip()
+    return Path(chosen) if chosen and os.path.isdir(chosen) else data_dir
 
 
 def backup_ally_cache(data_dir: Path) -> None:
@@ -796,6 +802,7 @@ class BackfillCoordinator:
             self._populate_bg_queue_locked()
             self.cond.notify_all()
             self._emit_progress(self._status_locked())
+        self.engine._start_factor_refresh()
 
     def start_initial(self) -> None:
         with self.cond:
@@ -1291,8 +1298,8 @@ class SidecarEngine:
         if not getattr(self, "settings", {}).get("enable_logging", True):
             return
         try:
-            with (self.data_dir / "Logs.txt").open("a", encoding="utf-8") as f:
-                f.write(f"SIDECAR pid={os.getpid()} {line}\n")
+            with (log_dir(self.data_dir) / "Logs.txt").open("a", encoding="utf-8") as f:
+                f.write(f"SIDECAR {time.strftime('%Y-%m-%d %H:%M:%S')} pid={os.getpid()} {line}\n")
         except OSError:
             pass
 
@@ -1301,7 +1308,7 @@ class SidecarEngine:
         from sco_brutal_plus import data_paths
 
         data_dir = self.data_dir
-        MLogging.Logger.file_path = str(data_dir / "sidecar_sco.log")
+        MLogging.Logger.file_path = str(log_dir(data_dir) / "sidecar_sco.log")
         self._sync_logging()
 
         def _true_path(name: str) -> str:
@@ -1430,7 +1437,10 @@ class SidecarEngine:
             raise OSError("Cannot read or back up Settings.json. 请检查原设置文件和目录权限。")
         path = self.data_dir / "Settings.json"
         tmp = path.with_suffix(".json.tmp")
-        tmp.write_text(json.dumps(out, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        with tmp.open("w", encoding="utf-8") as stream:
+            stream.write(json.dumps(out, ensure_ascii=False, indent=2) + "\n")
+            stream.flush()
+            os.fsync(stream.fileno())
         os.replace(tmp, path)
 
     def save_settings(self, patch: dict) -> dict:
@@ -1540,13 +1550,14 @@ class SidecarEngine:
                 return
             from SCOFunctions import MassReplayAnalysis as mra
             from sco_brutal_plus import replay_library
-            from sco_brutal_plus.database import ReplayDatabase
+            from sco_brutal_plus.database import ReplayDatabase, atomic_write
             from sco_brutal_plus.replay_factor_index import ReplayFactorIndex
             from sco_brutal_plus.replay_factors import RETRY_NAMES
 
             cache_path = self.data_dir / "cache_overall_stats"
             factor_cache_path = self.data_dir / "cache_replay_factor_evidence.json"
-            self.factor_index = ReplayFactorIndex(factor_cache_path, set(RETRY_NAMES) - {"Random"})
+            self.factor_index = ReplayFactorIndex(factor_cache_path, set(RETRY_NAMES) - {"Random"},
+                                                  log=self._append_log)
 
             analysis = mra.mass_replay_analysis.__new__(mra.mass_replay_analysis)
             analysis.cachefile = str(cache_path)
@@ -1563,8 +1574,15 @@ class SidecarEngine:
 
             store = ReplayDatabase(analysis, self.data_dir, mra, factor_index=self.factor_index)
             backup_ally_cache(self.data_dir)
-            current = store.read(cache_path) if cache_path.is_file() else []
-            history = store.read(store.history_path) if store.history_path.is_file() else []
+            good_copy = cache_path.with_name(cache_path.name + ".bak")
+            current, recovered = store.read_or_recover(
+                cache_path, (good_copy, store.history_path), self._append_log)
+            history, _ = store.read_or_recover(store.history_path, log=self._append_log)
+            if current:
+                try:
+                    atomic_write(cache_path if recovered else good_copy, current)
+                except OSError as exc:
+                    self._append_log(f"Cache copy not written: {type(exc).__name__}")
             store.remember(history)
             store.remember(current)
             analysis._current_database = store
@@ -1577,7 +1595,59 @@ class SidecarEngine:
             if self.settings.get("full_analysis_atstart"):
                 self.control_full_analysis("start")
             self.backfill.start_initial()
+            self._start_factor_refresh()
             self.upload.configure()
+
+    def _start_factor_refresh(self):
+        threading.Thread(target=self._refresh_factors, args=(self.backfill.generation,),
+                         name="factor-refresh", daemon=True).start()
+
+    def _refresh_factors(self, generation):
+        """Read Brutal+ factors again for local games without current evidence, newest first.
+
+        That is a game an earlier version could not reconstruct, or one from an older cache.
+        """
+        from sco_brutal_plus.database import normalized
+        index, coordinator = self.factor_index, self.backfill
+        if index is None:
+            return
+        stale = lambda: coordinator.stop_flag or generation != coordinator.generation
+        with self.lock:
+            pending = [r for r in self.analysis.ReplayData if index.eligible(r)
+                       and index.lookup(r.file, r.hash) is None and os.path.isfile(r.file)]
+        pending.sort(key=lambda r: str(r.date or ""), reverse=True)
+        changed = False
+        for record in pending:
+            while self.monitor.is_in_match() and not stale():
+                time.sleep(1.0)
+            if stale():
+                break
+            evidence = index.read(record)  # Decodes outside the lock.
+            if not evidence or not evidence["mutators"]:
+                continue
+            with self.lock:
+                if stale():
+                    break
+                for rows in (self.analysis.ReplayDataAll, self.analysis.ReplayData):
+                    for i, row in enumerate(rows):
+                        if row.hash == record.hash and normalized(row.file) == normalized(record.file):
+                            rows[i] = index.project(row, evidence)
+                            self.store.remember([rows[i]])
+                self.analysis._match_stamp = None
+                changed = True
+                shown = self._record_for_hash(record.hash)
+                if shown is not None:
+                    row = self._serialize_game_row(shown)
+                    send_json({"event": "game_updated", "hash": row["hash"], "prev_hash": record.hash, "replay": row})
+        index.save()
+        if changed:
+            with self.lock:
+                if not stale():
+                    self._refresh_ally_index()
+                    try:
+                        self.analysis.save_cache()
+                    except Exception as exc:
+                        self._append_log(f"Factor refresh save error: {type(exc).__name__}")
 
     def _project_folder(self, folder, records):
         """Share the startup projection with runtime changes. Keep other folders on disk."""
@@ -3069,7 +3139,7 @@ def main():
 
     data_dir = args.data_dir or default_dev_data_dir()
     data_dir.mkdir(parents=True, exist_ok=True)
-    crash_log = open(data_dir / "sidecar_crash.log", "a", encoding="utf-8")
+    crash_log = open(log_dir(data_dir) / "sidecar_crash.log", "a", encoding="utf-8")
     faulthandler.enable(file=crash_log, all_threads=True)
 
     def _log_exc(exc_type, exc_val, exc_tb):
@@ -3084,7 +3154,9 @@ def main():
     engine = SidecarEngine(data_dir, allow_import=not args.no_import)
     send_json({"event": "ready", "pid": os.getpid(), "data_dir": str(engine.data_dir)})
 
+    last_error = None
     for raw_line in sys.stdin:
+        req = None
         line = raw_line.strip()
         if not line:
             continue
@@ -3104,6 +3176,10 @@ def main():
             result = engine.handle_request(req)
             send_json({"id": req_id, "ok": True, "result": result})
         except Exception as exc:
+            detail = traceback.format_exc()
+            if detail != last_error:  # The page repeats a failing request every few seconds.
+                last_error = detail
+                engine._append_log(f"Request failed: {(req.get('method') if isinstance(req, dict) else None)}\n{detail}")
             send_json({
                 "id": req_id,
                 "ok": False,

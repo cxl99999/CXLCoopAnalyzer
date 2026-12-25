@@ -102,6 +102,10 @@ export class LinksController {
       btnDebug.addEventListener("click", () => this.openDiagnostics());
     }
 
+    document.getElementById("links-btn-logs")?.addEventListener("click", () => {
+      this.ctx.invoke("open_log_folder").catch((e) => this.ctx.showToast(String(e)));
+    });
+
     const diagClose = document.getElementById("diag-close");
     if (diagClose) {
       diagClose.addEventListener("click", () => this.closeDiagnostics());
@@ -166,12 +170,12 @@ export class LinksController {
         : "Seed reconstruction algorithm provided by bbx (seed_factors.py preserved byte-for-byte).";
       const upstreamLink = zh ? "上游 GitHub 仓库" : "Upstream project on GitHub";
       const sourceDesc = zh ? "本程序源码（GPL-3.0）：" : "Source code of this program (GPL-3.0):";
-      const verBadge = "· 2026.12.25";
+      const verBadge = "· 2026.12.26";
       about.innerHTML = `
         <div class="about-title"><strong>CXL Coop Analyzer</strong> <span class="muted num">${esc(verBadge)}</span></div>
         <p>${esc(upstreamDesc)} <a href="#" data-url="https://github.com/FluffyMaguro/SC2_Coop_Overlay" class="inline-link">${esc(upstreamLink)}</a></p>
         <p>${esc(bbxDesc)}</p>
-        <p>${esc(sourceDesc)} <a href="#" data-url="https://github.com/cxl99999/CXLCoopAnalyzer/tree/v2026.12.25" class="inline-link">github.com/cxl99999/CXLCoopAnalyzer</a></p>
+        <p>${esc(sourceDesc)} <a href="#" data-url="https://github.com/cxl99999/CXLCoopAnalyzer/tree/v2026.12.26" class="inline-link">github.com/cxl99999/CXLCoopAnalyzer</a></p>
         <p class="muted">${zh ? "数据目录：%LOCALAPPDATA%\\CXLCoopAnalyzer\\（首次接管旧版数据时自动完整备份并校验）。" : "Data directory: %LOCALAPPDATA%\\CXLCoopAnalyzer\\ (first-launch verified backup of legacy data)."}</p>
       `;
     }
@@ -199,6 +203,7 @@ export class LinksController {
         ? [
             `主进程 PID：${d.pid}   |   后台引擎 PID：${d.sidecar_pid ?? "未启动"}`,
             `数据目录：${d.data_dir}`,
+            `日志目录：${d.log_dir}`,
             `截图目录：${d.screenshot_folder}`,
             `叠加层：显示=${d.overlay_visible ? "是" : "否"}，穿透=${d.overlay_click_through ? "是" : "否"}，不透明度=${d.overlay_opacity}`,
             ``,
@@ -224,6 +229,7 @@ export class LinksController {
         : [
             `App PID: ${d.pid}   |   Sidecar PID: ${d.sidecar_pid ?? "not started"}`,
             `Data Dir: ${d.data_dir}`,
+            `Log Dir: ${d.log_dir}`,
             `Screenshot Dir: ${d.screenshot_folder}`,
             `Overlay: visible=${d.overlay_visible}, click_through=${d.overlay_click_through}, opacity=${d.overlay_opacity}`,
             ``,

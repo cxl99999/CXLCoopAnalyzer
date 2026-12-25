@@ -4,7 +4,7 @@
 
 StarCraft II Co-op Missions replay analyzer and in-game post-match overlay. Forked from Maguro's SCO v2.48 (GPL-3.0); the Brutal+ seed reconstruction algorithm is provided by bbx.
 
-Current version: **2026.12.25**
+Current version: **2026.12.26**
 
 ## What changed from the original SCO?
 
@@ -17,7 +17,7 @@ CXL Coop Analyzer reuses the replay parser of Maguro's SCO 2.48. The post-game o
 - Checked on every release against 28 replays with known answers.
 - Statistics can be filtered by **Brutal+ 1–3** and **Brutal+ 4–6**.
 
-Reconstruction needs an official co-op map, a regular Battle.net lobby, both players on the same Brutal+ tier from 1 to 6, and no extension mod.
+Reconstruction needs an official co-op map, a regular Battle.net lobby, both players on the same Brutal+ tier from 1 to 6, and no extension mod. The China, Asia, Europe and Americas servers are all supported. After a game update changes the co-op data, reconstruction waits for an app version that has checked it.
 
 ### Chinese interface
 
@@ -69,7 +69,7 @@ When a game starts, the original shows games played together, win rate, kill sha
 
 - A redesigned game list with a kill share bar in every row, and a detail panel with the map banner and commander portraits.
 - Dark and light themes on every page. Font size from 85% to 150%.
-- Search by date, difficulty and result.
+- Search by date, difficulty and result, and filter by difficulty and region.
 - The Players page can show only players with notes, and lists region and win rate per account.
 - Hotkey capture warns about conflicts and works with F keys, non-US keyboard layouts and input methods.
 - A first-launch language choice.
@@ -115,7 +115,7 @@ Choose your language on first launch (English by default) and change it any time
 4. **WebView2 Runtime (older Windows 10)**:
    - Built into Windows 11 and updated Windows 10; no installer is bundled. If it is missing, the app shows a prompt linking to `https://developer.microsoft.com/microsoft-edge/webview2/`.
 5. **Crash / bug logs**:
-   - In `%LOCALAPPDATA%\CXLCoopAnalyzer\`: `Logs.txt`, `sidecar_stderr.log`, `sidecar_crash.log`, `crash_trace.txt` (also reachable via **Links → Debug window**).
+   - In the `logs` folder next to `CXLCoopAnalyzer.exe` (**Settings → General → Open log folder**), or in `%LOCALAPPDATA%\CXLCoopAnalyzer\logs\` when the program folder is read-only. They contain program and replay paths, which may include your Windows user name: `Logs.txt`, `sidecar_stderr.log`, `sidecar_crash.log`, `crash_trace.txt` (also reachable via **Links → Debug window**).
 
 ## Ally card
 
@@ -135,7 +135,7 @@ Under **Statistics → My performance**, compare your kill share and effective A
 
 ## Update check
 
-By default, the app checks for a new version at startup and reuses a successful result for 24 hours. It asks GitHub only for the latest release number and sends no personal or device information, though GitHub can see your IP address just as it can when you visit a web page. Turn off **Check for new versions at startup** in **Settings → General**, or use **Check now** at any time. A link at the lower left opens the release page in your browser, and nothing downloads automatically.
+By default, the app checks for a new version at startup and reuses a successful result for 24 hours. It asks GitHub only for the latest release number and sends no personal or device information, though GitHub can see your IP address just as it can when you visit a web page. Turn off **Check for new versions at startup** in **Settings → General**, or use **Check now** at any time. You can also press **Check for updates** at the lower left. When there is a new version, that button turns into an orange **New version** button and a notice pops up at the lower right; either one opens the download page in your browser, and nothing downloads automatically. A version you closed with **Later** does not pop up at startup again, but its button stays.
 
 ## Feedback
 
@@ -191,6 +191,14 @@ You can manage uploads under **Settings → General → Data upload**.
 - Choose **Stop uploading and delete my data** and confirm. Both uploads stop immediately. If the service is unavailable, the app retries the deletion later. Once complete, the app clears the installation ID and key. Matches and accounts that other uploads still reference may remain.
 
 ## Changelog
+
+### 2026.12.26
+
+- Fixed "Sidecar error: invalid load key" and an empty Games page. A power cut or crash could leave the game cache full of zero bytes, and the app then never got past it. The cache is now written safely, a copy is kept, and a damaged file is set aside and rebuilt.
+- Brutal+ first games on the Americas, Europe and Asia servers show their mutators again. These servers use a different data package from China since build 95841, and only China's was on the list. Games shown as "Not recorded" are read again in the background.
+- Logs are in the `logs` folder next to the EXE, with times and the full reason of an error. **Open log folder** in **Settings → General** and on the Links page opens it.
+- The Games page can be filtered by server region.
+- The version and links at the lower left are easier to see, with a **Check for updates** button. A new version shows as an orange button and a notice.
 
 ### 2026.12.25
 
@@ -293,7 +301,7 @@ The lower left now shows a link when a newer release is available. You can check
 
 ## License & Credits
 
-- Licensed under the **GNU General Public License v3.0** (see `LICENSE`). Complete corresponding source code: https://github.com/cxl99999/CXLCoopAnalyzer (tag `v2026.12.25` for this release).
+- Licensed under the **GNU General Public License v3.0** (see `LICENSE`). Complete corresponding source code: https://github.com/cxl99999/CXLCoopAnalyzer (tag `v2026.12.26` for this release).
 - Forked from **Maguro's StarCraft II Coop Overlay (SCO) v2.48**: https://github.com/FluffyMaguro/SC2_Coop_Overlay
 - Brutal+ replay seed reconstruction algorithm provided by **bbx**.
 - Full third-party notices in `THIRD_PARTY_NOTICES.txt`.

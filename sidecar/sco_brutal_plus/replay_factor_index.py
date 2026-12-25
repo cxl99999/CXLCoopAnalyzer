@@ -109,6 +109,16 @@ def migration_exclusion(result, build):
     return None
 
 
+# Results of the content allowlist (seed_audit.json), not of the replay itself.
+CONTENT_REJECTIONS = frozenset(('unverified_starcoop', 'unaudited_map', 'unaudited_later_dependency',
+                                'missing_map_dependency'))
+
+
+def content_revision():
+    from .seed_factors import audit_tables
+    return audit_tables()['revision']
+
+
 def resolved_observations(result, allowed):
     """Combine observations bound to this replay's SHA and its exact map/mod set."""
     icons = result.get('verified_icons')
@@ -199,12 +209,26 @@ class ReplayFactorIndex:
                     if (len(sha) != 64 or any(c not in '0123456789abcdef' for c in sha)
                             or not self.valid(item)):
                         raise ValueError('Invalid replay factor evidence entry')
+                    # The allowlist has grown since this game was turned away: read it again.
+                    if (item.get('seed_status') in CONTENT_REJECTIONS
+                            and item.get('content_revision') != content_revision()):
+                        item['reader_version'] = 0
                 self.records = data['records']
                 if data.get('binding_version') == 1 and isinstance(data.get('paths'), dict):
                     self.restore_bindings(data['paths'])
-            except Exception as exc:
+            except OSError as exc:
                 self.writable = False
                 self.log('Replay evidence cache left unchanged: ' + str(exc))
+            except Exception as exc:
+                # Damaged contents. Everything in it can be read again from the replays.
+                self.records, self.bindings = {}, {}
+                aside = self.path.with_name(f'{self.path.name}.corrupt_{time.time_ns()}')
+                try:
+                    os.replace(self.path, aside)
+                    self.log(f'Replay evidence cache is damaged ({exc}), kept as {aside.name}')
+                except OSError:
+                    self.writable = False
+                    self.log('Replay evidence cache left unchanged: ' + str(exc))
 
     def restore_bindings(self, bindings):
         for key, row in bindings.items():
@@ -349,6 +373,8 @@ class ReplayFactorIndex:
                 if (previous_result.get('source') == 'seed_reconstruction' and not result['complete']):
                     result = dict(result, previous_seed_mutators=previous_result['mutators'])
                 result = dict(result, reader_version=self.reader_version, replay_md5=record.hash)
+                if result.get('seed_status') in CONTENT_REJECTIONS:
+                    result['content_revision'] = content_revision()
                 if not self.valid(result):
                     raise ValueError('Invalid replay factor reader result')
                 if 'seed_tracker_conflict' in result.get('warnings', ()):

@@ -17,6 +17,11 @@ export const UI_ZH = {
   "Victories": "胜局",
   "Defeats": "败局",
   "Any difficulty": "全部难度",
+  "All regions": "全部地区",
+  "China server": "国服",
+  "Asia server": "亚服",
+  "Europe server": "欧服",
+  "Americas server": "美服",
   "Brutal+": "残酷+",
   "Brutal+ 1–3": "残酷+ 1–3",
   "Brutal+ 4–6": "残酷+ 4–6",
@@ -255,7 +260,17 @@ export const UI_ZH = {
   "Could not check. Try again later.": "检查失败，请稍后再试",
   "You have the latest version ({version})": "已是最新版本（{version}）",
   "Version {version} is available": "有新版本 {version}",
-  "Version {version} available": "有新版本 {version}",
+  "New version {version}": "新版本 {version}",
+  "Check for updates": "检查更新",
+  "Checking…": "检查中…",
+  "Check failed, retry": "检查失败，重试",
+  "Up to date": "已是最新版本",
+  "Update popup text": "打开下载页，下载后解压到新文件夹即可使用，你的数据和设置会保留。",
+  "Later": "稍后",
+  "Open log folder": "打开日志文件夹",
+  "Log folder hint": "程序出问题时，把这个文件夹里的文件发给作者。日志里有文件路径，可能带 Windows 用户名。",
+  "Startup error hint": "一直不恢复的话，请把日志文件夹里的文件发给作者。",
+  "Open download page": "打开下载页",
   "Data upload": "数据上传",
   "Help improve CXL Coop Analyzer": "帮助改进 CXL Coop Analyzer",
   "Upload invitation": "你可以选择把下面两类数据发送给作者。两项都可以随时在「设置 → 常规」里关闭。",
@@ -456,6 +471,9 @@ export class I18n {
   tr(key) {
     if (this.lang === "zh") return UI_ZH[key] || key;
     if (key === "Update check hint") return "Only asks GitHub for the latest version number. No personal or device information is sent. A new version is shown at the lower left; nothing is downloaded automatically.";
+    if (key === "Update popup text") return "Open the download page and extract the new version to a new folder. Your data and settings are kept.";
+    if (key === "Log folder hint") return "If something goes wrong, send the files in this folder to the author. They contain file paths, which may include your Windows user name.";
+    if (key === "Startup error hint") return "If this does not go away, please send the files in the log folder to the author.";
     if (key === "Guide intro") return "The essentials for using the overlay. You can open this again under Settings → Hotkeys.";
     if (key === "Guide buttons") return "Or select a game on the Games page and use Show overlay or Hide overlay.";
     if (key === "Guide mouse") return "Clicks pass through the overlay by default. On the Games page, press the Click-through button to switch it to Interactive. You can then scroll inside the overlay, and a bar at its top offers Click-through and Hide.";

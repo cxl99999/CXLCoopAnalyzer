@@ -1,6 +1,6 @@
 {
   "name": "cxl-coop-analyzer",
-  "version": "2026.12.25",
+  "version": "2026.12.26",
   "private": true,
   "description": "CXL Coop Analyzer - Forked from Maguro's SCO",
   "license": "GPL-3.0-only",

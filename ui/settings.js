@@ -570,6 +570,9 @@ export class SettingsController {
     on("set-enable-logging", "change", (e) => {
       this.ctx.saveSettingsPatch({ enable_logging: e.target.checked });
     });
+    on("set-open-logs", "click", () => {
+      this.ctx.invoke("open_log_folder").catch((e) => this.ctx.showToast(String(e)));
+    });
     on("set-dark-theme", "change", (e) => {
       this.ctx.applyTheme(e.target.checked);
       this.ctx.saveSettingsPatch({ dark_theme: e.target.checked });

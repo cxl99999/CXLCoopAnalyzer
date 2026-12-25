@@ -5,9 +5,7 @@ use std::io::Write;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 fn install_crash_hook() {
-    let data_dir = cxl_coop_analyzer_wv2::sidecar::dev_data_dir();
-    let _ = std::fs::create_dir_all(&data_dir);
-    let crash_path = data_dir.join("crash_trace.txt");
+    let crash_path = cxl_coop_analyzer_wv2::sidecar::log_dir().join("crash_trace.txt");
     std::panic::set_hook(Box::new(move |info| {
         let ts = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -181,6 +179,12 @@ fn main() {
     let wv2_probe = cxl_coop_analyzer_wv2::takeover::probe_webview2_runtime();
     if let Err(details) = &wv2_probe {
         let msg = cxl_coop_analyzer_wv2::takeover::webview2_missing_message(details);
+        // The data folder must stay untouched until its first-launch backup below.
+        if !check_wv2_only && !cxl_coop_analyzer_wv2::sidecar::log_dir()
+            .starts_with(cxl_coop_analyzer_wv2::sidecar::app_data_dir())
+        {
+            cxl_coop_analyzer_wv2::sidecar::append_startup_log(&format!("webview2.missing {details}"));
+        }
         if check_wv2_only {
             eprintln!("{msg}");
             std::process::exit(2);

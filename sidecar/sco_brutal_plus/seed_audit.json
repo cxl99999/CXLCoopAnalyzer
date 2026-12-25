@@ -1,5 +1,6 @@
 {
   "schema": 1,
+  "revision": 2,
   "starcoop": {
     "47d0ad7e12cbbb11e9c514a47868b79245750e46ad6c0aa5e47a10f7bf13f8a5": {
       "members": {
@@ -12,6 +13,16 @@
       }
     },
     "17a8f66153b77a45b38879898637dc39d3aa101b4fb25019a1f5e446cc857c79": {
+      "members": {
+        "libcomi.galaxy": "2c44f6ebe02fce3000914134523940acca5d8ed8282004cf297559cc6e11ad2b",
+        "libcomu.galaxy": "a39ee57fd7121ee53d6308e95cd3441e24dba5f16c22d873d5417a2610ccb760",
+        "libcomu_h.galaxy": "e79e5be0505a81ddc8e9a10c06798a8e05946751341b8e5b61538389c2ffc8f9",
+        "gamedata/userdata.xml": "f36318241f17d468562802be23d1bfd5afc007d2e110df5f90abbafd62bf4ad0",
+        "libcoui.galaxy": "4f5ad662972367bf53b2161f1012c7e833b466b55122da3fbe7b6c99f93decc1",
+        "libcooc.galaxy": "2cfb852870ee83d29518af56a83502cb768b276a1063ba9d1c6e12a9170e1f48"
+      }
+    },
+    "ec19d4ca188f1f6cfadcc26c9d73ad399c71f623251dd30ccd28ed4c18011126": {
       "members": {
         "libcomi.galaxy": "2c44f6ebe02fce3000914134523940acca5d8ed8282004cf297559cc6e11ad2b",
         "libcomu.galaxy": "a39ee57fd7121ee53d6308e95cd3441e24dba5f16c22d873d5417a2610ccb760",

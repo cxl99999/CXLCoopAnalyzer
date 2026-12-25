@@ -86,6 +86,36 @@ class ReplayDatabase:
             raise ValueError(f'Invalid replay database; left unchanged: {path}')
         return records
 
+    def read_or_recover(self, path, fallbacks=(), log=lambda message: None):
+        """Like read(), but a damaged file is set aside and replaced from the first good fallback.
+
+        Returns (records, recovered). Only damaged contents are handled here: a file that
+        cannot be opened (locked, no permission) still raises and is left alone.
+        """
+        path = Path(path)
+        try:
+            return self.read(path), False
+        except OSError:
+            raise
+        except Exception as exc:
+            size = path.stat().st_size
+            aside = path.with_name(f'{path.name}.corrupt_{time.strftime("%Y%m%d_%H%M%S")}_{time.time_ns()}')
+            os.replace(path, aside)
+            log(f'{path.name} is damaged ({type(exc).__name__}: {exc}, {size} bytes), kept as {aside.name}')
+        for source in fallbacks:
+            try:
+                records = self.read(source)
+                if Path(source) == self.history_path:  # Keeps every game ever seen.
+                    records = [r for r in records if os.path.isfile(r.file)]
+            except Exception as exc:
+                log(f'{Path(source).name} cannot replace it ({type(exc).__name__}: {exc})')
+                continue
+            if records:
+                log(f'Recovered {len(records)} games from {Path(source).name}')
+                return records, True
+        log('No usable copy. Games are read again from the replay files.')
+        return [], True
+
     def remember(self, records):
         with self.records_lock:
             occurrences = {}

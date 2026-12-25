@@ -12,7 +12,7 @@ import { GuideController } from "./guide.js";
 const invoke = window.__TAURI__.core.invoke;
 const listen = window.__TAURI__.event.listen;
 
-const VERSION = "2026.12.25";
+const VERSION = "2026.12.26";
 const FONT_STEPS = [85, 90, 100, 110, 125, 140, 150];
 const DIFFICULTY_OPTS = [
   "Any difficulty",
@@ -25,6 +25,15 @@ const DIFFICULTY_OPTS = [
   "Casual",
   "Mutation",
   "Custom mutation",
+];
+
+// [option, region code of the replay]. The Asia server covers Korea and Taiwan.
+const REGION_OPTS = [
+  ["All regions", ""],
+  ["China server", "CN"],
+  ["Asia server", "KR"],
+  ["Europe server", "EU"],
+  ["Americas server", "NA"],
 ];
 
 const COMMANDER_ART = {
@@ -52,6 +61,7 @@ const state = {
   selectedHash: null,
   resultFilter: "all",
   difficultyFilter: "Any difficulty",
+  regionFilter: "",
   searchText: "",
   showArchived: false,
   fontPercent: 100,
@@ -233,6 +243,19 @@ function populateDifficultyDropdown() {
   sel.value = prev;
 }
 
+function populateRegionDropdown() {
+  const sel = document.getElementById("region-select");
+  sel.innerHTML = "";
+  for (const [label, code] of REGION_OPTS) {
+    const opt = document.createElement("option");
+    opt.value = code;
+    opt.textContent = i18n.tr(label);
+    sel.appendChild(opt);
+  }
+  sel.value = state.regionFilter;
+  sel.setAttribute("aria-label", i18n.tr("Region"));
+}
+
 function translateStaticUI() {
   document.querySelectorAll("[data-tr]").forEach((el) => {
     const key = el.dataset.tr;
@@ -245,6 +268,7 @@ function translateStaticUI() {
   updateCtrl?.render();
   feedbackCtrl?.render();
   populateDifficultyDropdown();
+  populateRegionDropdown();
   updateOverlayActionButtons();
   if (lastBackfillState) updateBackfillBar(lastBackfillState);
   if (statsCtrl) statsCtrl.retranslate();
@@ -274,6 +298,7 @@ function matchesFilters(g, q) {
   return (state.showArchived || !g.archived)
     && (state.resultFilter === "all" || g.result === state.resultFilter)
     && matchesDifficulty(g, state.difficultyFilter)
+    && (!state.regionFilter || g.region === state.regionFilter)
     && matchesSearch(g, q);
 }
 
@@ -885,6 +910,11 @@ function wireEvents() {
     refilterAndRender();
   });
 
+  document.getElementById("region-select").addEventListener("change", (e) => {
+    state.regionFilter = e.target.value;
+    refilterAndRender();
+  });
+
   document.getElementById("show-archived").addEventListener("change", (e) => {
     state.showArchived = e.target.checked;
     refilterAndRender();
@@ -1089,9 +1119,11 @@ async function openChatModal() {
 // the first successful snapshot (or an explicit account-folder switch).
 async function startupRequest(method) {
   const list = document.getElementById("games-list");
-  const show = text => {
+  const show = (text, failed) => {
     if (snapshotGeneration === 0 && !state.games.length) {
-      list.innerHTML = `<div class="empty-state">${esc(text)}</div>`;
+      list.innerHTML = `<div class="empty-state">${esc(text)}${failed
+        ? `<p>${esc(i18n.tr("Startup error hint"))}</p><button type="button" class="btn">${esc(i18n.tr("Open log folder"))}</button>` : ""}</div>`;
+      if (failed) list.querySelector("button")?.addEventListener("click", () => invoke("open_log_folder").catch(() => {}));
     }
   };
   const waiting = setTimeout(() => {
@@ -1101,7 +1133,7 @@ async function startupRequest(method) {
     try {
       return await invoke(method);
     } catch (e) {
-      show(i18n.lang === "zh" ? `后台引擎错误：${e} 将自动重试。` : `Sidecar error: ${e} Retrying automatically.`);
+      show(i18n.lang === "zh" ? `后台引擎错误：${e} 将自动重试。` : `Sidecar error: ${e} Retrying automatically.`, true);
     } finally {
       clearTimeout(waiting);
     }

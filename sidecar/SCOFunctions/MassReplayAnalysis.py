@@ -905,6 +905,9 @@ class mass_replay_analysis:
                 # Switching folders changes the active view, never the other folders' cache.
                 records = self.ReplayDataAll + getattr(self, '_inactive_replays', [])
                 pickle.dump(records, f, protocol=pickle.HIGHEST_PROTOCOL)
+                # Without this a power cut can leave the renamed file full of zero bytes.
+                f.flush()
+                os.fsync(f.fileno())
             os.replace(temp_file, self.cachefile)
 
     def dump_all(self):

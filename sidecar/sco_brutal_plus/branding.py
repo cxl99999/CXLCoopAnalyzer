@@ -3,7 +3,7 @@ from pathlib import Path
 
 APP_NAME = 'CXL Coop Analyzer'
 APP_ID = 'CXLCoopAnalyzer'
-VERSION = '2026.12.25'
+VERSION = '2026.12.26'
 HOMEPAGE = 'https://cxlcoop.com'
 UPSTREAM_URL = 'https://github.com/FluffyMaguro/SC2_Coop_Overlay'
 PRODUCT_VERSION = f'{APP_NAME} · {VERSION}'

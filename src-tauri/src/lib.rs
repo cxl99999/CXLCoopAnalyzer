@@ -1539,8 +1539,9 @@ async fn get_diagnostics(
     let sc = Arc::clone(sidecar_mgr.inner());
     tauri::async_runtime::spawn_blocking(move || {
         let dir = sidecar::dev_data_dir();
+        let logs = sidecar::log_dir();
         let read_tail = |fname: &str, max_lines: usize| -> String {
-            let p = dir.join(fname);
+            let p = logs.join(fname);
             match std::fs::read_to_string(&p) {
                 Ok(txt) => {
                     let lines: Vec<&str> = txt.lines().collect();
@@ -1555,6 +1556,7 @@ async fn get_diagnostics(
             "pid": std::process::id(),
             "sidecar_pid": sc.sidecar_pid(),
             "data_dir": dir.display().to_string(),
+            "log_dir": logs.display().to_string(),
             "screenshot_folder": st.screenshot_folder.lock().unwrap().display().to_string(),
             "overlay_visible": *st.visible.lock().unwrap(),
             "overlay_click_through": *st.click_through.lock().unwrap(),
@@ -1912,6 +1914,15 @@ fn reveal_in_explorer(path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn open_log_folder() -> Result<(), String> {
+    let logs = sidecar::log_dir().join("Logs.txt");
+    if !logs.is_file() {
+        sidecar::append_startup_log("logs.opened");
+    }
+    sidecar::reveal_file_in_explorer(&logs.display().to_string())
+}
+
+#[tauri::command]
 fn open_external_url(url: String) -> Result<(), String> {
     sidecar::open_url_external(&url)
 }
@@ -2190,7 +2201,7 @@ fn setup_tray(app: &AppHandle, state: Arc<OverlayState>, sidecar_mgr: Arc<sideca
 
     let mut tray_builder = TrayIconBuilder::with_id("cxl_coop_tray")
         .menu(&menu)
-        .tooltip("CXL Coop Analyzer · 2026.12.25");
+        .tooltip("CXL Coop Analyzer · 2026.12.26");
     if let Some(icon) = app.default_window_icon() {
         tray_builder = tray_builder.icon(icon.clone());
     }
@@ -2869,6 +2880,7 @@ pub fn run(webview2: Option<String>) {
             show_replay_overlay,
             show_replay_ally_summary,
             show_player_ally_summary,
+            open_log_folder,
             show_replay_file_overlay,
             overlay_show,
             overlay_hide,

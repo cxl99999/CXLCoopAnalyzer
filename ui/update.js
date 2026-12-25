@@ -1,5 +1,7 @@
 const RELEASES = "https://github.com/cxl99999/CXLCoopAnalyzer/releases/latest";
 
+const DISMISSED = "cxl.update.dismissed";
+
 export class UpdateController {
   constructor(ctx, enabled) {
     this.ctx = ctx;
@@ -7,7 +9,9 @@ export class UpdateController {
     this.button = document.getElementById("update-check-now");
     this.status = document.getElementById("update-status");
     this.toggle.checked = enabled;
-    this.toggle.disabled = this.button.disabled = false;
+    this.footerButton = document.getElementById("footer-check");
+    this.popup = document.getElementById("update-popup");
+    this.toggle.disabled = this.button.disabled = this.footerButton.disabled = false;
     this.toggle.addEventListener("change", async () => {
       const checked = this.toggle.checked;
       this.toggle.disabled = true;
@@ -19,6 +23,10 @@ export class UpdateController {
       if (checked && this.toggle.checked) this.start();
     });
     this.button.addEventListener("click", () => this.check(true));
+    this.footerButton.addEventListener("click", () => this.check(true));
+    for (const id of ["update-popup-later", "update-popup-open"]) {
+      document.getElementById(id).addEventListener("click", () => this.dismiss());
+    }
     this.ready = ctx.listen("updates:result", ({ payload }) => this.result(payload))
       .then(() => true, () => false);
   }
@@ -30,7 +38,7 @@ export class UpdateController {
   async check(manual) {
     if (manual) {
       if (this.button.disabled) return;
-      this.button.disabled = true;
+      this.button.disabled = this.footerButton.disabled = true;
       this.manualResult = null;
       this.render();
       // A sidecar exit between accepting the command and emitting the result
@@ -52,10 +60,27 @@ export class UpdateController {
     if (result.manual) {
       clearTimeout(this.deadline);
       this.manualResult = result;
-      this.button.disabled = false;
+      this.button.disabled = this.footerButton.disabled = false;
     }
     if (result.ok) this.available = result.newer ? result.latest : null;
+    // At startup each version pops up until it has been closed once. Asking by hand always shows it.
+    if (!this.shown()) this.popup.hidden = true;
+    else if (result.ok && (result.manual || this.dismissed() !== this.available)) this.popup.hidden = false;
     this.render();
+  }
+
+  // Turning the startup check off hides its notice, but not the answer to a check made by hand.
+  shown() {
+    return !!this.available && (this.toggle.checked || !!this.manualResult?.newer);
+  }
+
+  dismissed() {
+    try { return localStorage.getItem(DISMISSED); } catch { return null; }
+  }
+
+  dismiss() {
+    this.popup.hidden = true;
+    try { localStorage.setItem(DISMISSED, this.available || ""); } catch { /* shown again next time */ }
   }
 
   render() {
@@ -66,11 +91,18 @@ export class UpdateController {
       : result.newer ? i18n.tr("Version {version} is available").replace("{version}", result.latest)
       : i18n.tr("You have the latest version ({version})").replace("{version}", version);
 
+    this.footerButton.textContent = i18n.tr(this.footerButton.disabled ? "Checking…"
+      : !result ? "Check for updates" : !result.ok ? "Check failed, retry" : "Up to date");
+
     let link = document.getElementById("footer-update");
-    if (!this.toggle.checked || !this.available) {
+    this.footerButton.hidden = this.shown();
+    if (!this.shown()) {
+      this.popup.hidden = true;
       link?.remove();
       return;
     }
+    document.getElementById("update-popup-title").textContent =
+      i18n.tr("New version {version}").replace("{version}", this.available);
     if (!link) {
       link = document.createElement("a");
       link.id = "footer-update";
@@ -78,6 +110,6 @@ export class UpdateController {
       link.dataset.url = RELEASES;
       document.getElementById("footer-version").after(link);
     }
-    link.textContent = i18n.tr("Version {version} available").replace("{version}", this.available);
+    link.textContent = i18n.tr("New version {version}").replace("{version}", this.available);
   }
 }

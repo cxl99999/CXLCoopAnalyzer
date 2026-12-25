@@ -79,7 +79,8 @@
       </div>
 
       <footer id="sidebar-footer">
-        <div id="footer-version" class="num">Version 2026.12.25</div>
+        <div id="footer-version" class="num">Version 2026.12.26</div>
+        <button id="footer-check" type="button" disabled data-tr="Check for updates">Check for updates</button>
         <a id="footer-homepage" data-url="https://cxlcoop.com">cxlcoop.com</a>
         <a id="footer-support" data-url="https://cxlcoop.com/#support" data-tr="Support me">Support me</a>
         <a id="footer-upstream" data-url="https://github.com/FluffyMaguro/SC2_Coop_Overlay" data-tr="Forked from Maguro's SCO">Forked from Maguro's SCO</a>
@@ -99,6 +100,7 @@
             <button data-res="Defeat" data-tr="Defeats">Defeats</button>
           </div>
           <select id="difficulty-select" class="select-box" aria-label="Difficulty"><option>Any difficulty</option></select>
+          <select id="region-select" class="select-box" aria-label="Region"><option value="">All regions</option></select>
           <label class="check-label">
             <input id="show-archived" type="checkbox" />
             <span data-tr="Show games without replay file">Show games without replay file</span>
@@ -164,6 +166,10 @@
                 <label class="check-label"><input id="set-enable-logging" type="checkbox" checked /><span data-tr="Enable logging">启用日志</span></label>
                 <label class="check-label"><input id="set-dark-theme" type="checkbox" checked /><span data-tr="Dark theme">深色主题</span></label>
                 <label class="check-label"><input id="set-auto-backfill" type="checkbox" checked /><span data-tr="Auto-fill kills and ally stats">自动补全击杀和队友数据</span></label>
+              </div>
+              <div id="log-settings">
+                <button id="set-open-logs" class="btn" type="button" data-tr="Open log folder">打开日志文件夹</button>
+                <small class="field-hint" data-tr="Log folder hint"></small>
               </div>
               <div id="update-settings">
                 <label class="check-label">
@@ -473,6 +479,7 @@
                 <button id="links-btn-reset-kb" class="btn" data-tr="Reset keyboard">重置热键</button>
                 <button id="links-btn-reset-overlay" class="btn" data-tr="Reset overlay">重置叠加层</button>
                 <button id="links-btn-debug" class="btn primary" data-tr="Debug window">诊断日志</button>
+                <button id="links-btn-logs" class="btn" data-tr="Open log folder">打开日志文件夹</button>
               </div>
             </div>
           </div>
@@ -567,6 +574,16 @@
       </section>
     </main>
   </div>
+
+  <!-- Not modal: a new version never blocks the page. -->
+  <section id="update-popup" role="status" hidden>
+    <strong id="update-popup-title"></strong>
+    <p data-tr="Update popup text"></p>
+    <div class="update-popup-actions">
+      <button id="update-popup-later" class="btn" type="button" data-tr="Later"></button>
+      <a id="update-popup-open" class="btn primary" href="#" data-url="https://github.com/cxl99999/CXLCoopAnalyzer/releases/latest" data-tr="Open download page"></a>
+    </div>
+  </section>
 
   <dialog id="language-prompt" class="upload-dialog" aria-labelledby="language-title" aria-describedby="language-hint">
     <h2 id="language-title">Choose your language · <span lang="zh-CN">选择语言</span></h2>

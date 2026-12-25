@@ -22,6 +22,8 @@
   --scroll-thumb: #464c56;
   --scroll-hover: #606875;
   --link: #b8c7d9;
+  --accent: #ff9d3c;
+  --on-accent: #1b1206;
   --bad: #ff7a6b;
   --win: #70cf78;
   --p1: #00BB00;
@@ -52,6 +54,8 @@ body.light-theme {
   --scroll-hover: #616973;
   --selection: #e6e9ed;
   --link: #3d536e;
+  --accent: #a84f00;
+  --on-accent: #fff;
   --bad: #aa392d;
   --win: #237a3b;
 }
@@ -258,15 +262,22 @@ html, body {
   margin-top: auto;
   padding: 10px 2px 2px;
   border-top: 1px solid var(--line);
-  font-size: calc(11px * var(--scale));
-  color: var(--muted);
+  font-size: min(calc(13px * var(--scale)), 2.5vh);
+  color: var(--accent);
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  align-items: flex-start;
+  gap: min(3px, 0.4vh);
+  container-type: inline-size;
+}
+
+#footer-version {
+  font-weight: 600;
 }
 
 #sidebar-footer a {
-  color: var(--muted);
+  max-width: 100%;
+  color: var(--accent);
   text-decoration: underline;
   text-underline-offset: 2px;
   cursor: pointer;
@@ -276,7 +287,7 @@ html, body {
 }
 
 #sidebar-footer a:hover {
-  color: var(--link);
+  color: var(--ink);
 }
 
 /* At the minimum window height and the largest font, seven navigation rows, the language and
@@ -285,17 +296,99 @@ html, body {
   max-height: 7.2vh;
 }
 
-#sidebar-footer:has(#footer-update) {
-  container-type: inline-size;
-}
-
+#footer-check,
 #sidebar-footer #footer-update {
-  color: var(--focus);
+  max-width: 100%;
+  margin: 1px 0;
+  padding: 0.15em 0.7em;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  font: inherit;
   font-size: min(1em, 8cqi);
+  color: var(--accent);
+  background: transparent;
+  cursor: pointer;
 }
 
-#sidebar-footer #footer-update:lang(en) {
-  font-size: min(1em, 6.5cqi);
+#footer-check:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+#footer-check:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+#footer-check[hidden],
+#update-popup[hidden] {
+  display: none;
+}
+
+/* Runs for about 15 seconds, then stays solid: no endless animation while a game is running. */
+#sidebar-footer #footer-update {
+  color: var(--on-accent);
+  background: var(--accent);
+  font-weight: 700;
+  text-decoration: none;
+  animation: update-pulse 1.5s ease-out 10;
+}
+
+@keyframes update-pulse {
+  from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 75%, transparent); }
+  to { box-shadow: 0 0 0 10px transparent; }
+}
+
+#update-popup {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 60;
+  width: min(calc(330px * var(--scale)), calc(100vw - 40px));
+  padding: 14px 16px;
+  border: 1px solid var(--accent);
+  border-left-width: 5px;
+  border-radius: 6px;
+  background: var(--raised);
+  color: var(--ink);
+  font-size: calc(13px * var(--scale));
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  animation: update-popup-in 0.45s cubic-bezier(0.2, 1.3, 0.4, 1), update-pulse 1.5s ease-out 0.45s 4;
+}
+
+@keyframes update-popup-in {
+  from { opacity: 0; transform: translateY(40px) scale(0.94); }
+}
+
+#update-popup strong {
+  font-size: 1.25em;
+  color: var(--accent);
+}
+
+#update-popup p {
+  margin: 6px 0 12px;
+  color: var(--sub);
+}
+
+.update-popup-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+#update-popup a.btn {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+/* No movement for people who turned Windows animations off. The glow stays: it is the notice. */
+@media (prefers-reduced-motion: reduce) {
+  #update-popup {
+    animation: update-pulse 1.5s ease-out 6;
+  }
 }
 
 /* Main Content Area */
@@ -1019,6 +1112,22 @@ details.mastery-details li .mp {
 .field-hint {
   font-size: calc(12px * var(--scale));
   color: var(--muted);
+}
+
+#log-settings {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 2px solid var(--accent);
+  border-radius: 6px;
+}
+
+#log-settings .btn {
+  flex: none;
+  color: var(--accent);
+  border-color: var(--accent);
+  font-weight: 600;
 }
 
 #update-settings {
